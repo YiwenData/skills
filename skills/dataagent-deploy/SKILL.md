@@ -1,0 +1,50 @@
+---
+name: dataagent-deploy
+description: Install Yiwen DataAgent (亿问) on a fresh Docker host, guide first administrator setup, or verify an existing quickstart. 用于部署亿问、首次初始化、检查部署状态。Not for upgrading, replacing a live database, or configuring company permissions without approval.
+---
+
+# Yiwen DataAgent · single-server quickstart
+
+Use the user's language. The target is an independent service for IT to hand to business users. Installing this Skill does **not** install DataAgent.
+
+## Before writing anything
+
+- Confirm the authorized machine, Docker context and directory, and that this is a **new** instance. Inspect architecture, available disk/memory, port 13000, Docker/Compose versions, containers and volumes. Target Linux containers on amd64/arm64. The images are substantial; check actual space rather than promising a fixed install time.
+- If Docker is missing, identify the distribution. Get permission before package or daemon changes, then follow the matching [official installation guide](https://docs.docker.com/engine/install/) including the Compose plugin. Stop on conflicting runtimes. Do not run a convenience script as root, add users to privileged groups, change a firewall or expose a public port by default.
+- Check for the project `yiwen-quickstart` and its named volumes, including stopped installations. If found, **do not reinstall**. Locate the original deployment folder and do read-only verification there. If ownership or location is unclear, stop and ask. Never remove volumes or regenerate missing secrets.
+- This is a pinned preview build, not an automatic production upgrade. IT supplies the company's model access and business database permissions later. No license key is needed for the three-person free edition, administrator included.
+
+## Fresh install
+
+Use a clean shell on the intended host. Obtain installation approval first. From a writable parent directory:
+
+```sh
+set -e
+umask 077
+mkdir yiwen-dataagent
+cd yiwen-dataagent
+curl -fSL --proto '=https' https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.1/deploy/compose.yaml -o compose.yaml
+printf '%s  compose.yaml\n' 'c0f085ee803e8a080d3ffa1a48b342e788acaa5a79d17dee17bd9cd85f966882' | sha256sum -c -
+docker compose config --quiet
+docker compose up -d
+```
+
+Use `shasum -a 256 -c -` instead on macOS. Stop on checksum mismatch; obtain this Skill and Compose from the same reviewed release. Do not bypass TLS or retry with an unverified file. If GitHub is unavailable on the host, transfer the verified file from a trusted workstation. No Node installation on the host is needed.
+
+If startup fails, inspect `docker compose ps -a` and limited, redacted logs for the failing service. Bootstrap should exit 0. For unsupported inline configs update Compose with approval. Check volume integrity, free space, image access and port conflicts. Do not repeatedly initialize or remove the database.
+
+## First administrator and handoff
+
+Run from the installation directory:
+
+```sh
+docker compose ps -a
+docker compose exec -T dataagent node /start.mjs --status
+```
+
+- `needs_admin`: the setup page, **not the business app**, is ready. Direct the operator to http://localhost:13000/. For a remote host use an authorized SSH tunnel from their computer: `ssh -N -L 13000:127.0.0.1:13000 HOST`. Preserve the exact browser origin. Have **the operator** privately run `docker compose exec dataagent cat /run/yiwen/setup-code` on the server and enter the one-time code, username, email and password in the browser. Do not retrieve the code into the conversation.
+- Alternatively, only if the operator explicitly supplies an approved protected JSON file with fields `username`, `email`, `password`, feed it directly without reading or logging the contents: `docker compose exec -T dataagent node /start.mjs --admin-stdin < "$ADMIN_FILE"`. Never put secrets in prompts, process arguments, source control or reports. Do not reset existing accounts.
+- `starting`: allow migrations to finish; poll with a bounded timeout. `web_ready`: check `docker compose exec -T dataagent node /app/dist/docker/healthcheck.mjs` and `curl -fsS http://localhost:13000/api/healthz` for a successful application response. Check sign-in with the operator. A healthy setup page is not evidence of successful sign-in.
+- Ask IT to connect and test their company chat model in Welcome and authorize the intended read-only data source. For team rollout, have IT grant only the agreed resources to explicit accounts. Verify a known answer and a denied query as an ordinary user, not just as administrator. Never assume the installing agent's own model credentials are usable by the product.
+
+Report the host, directory, local URL or tunnel, pinned images, checks completed, and remaining operator tasks. Back up all four volumes (`settings`, `pg-auth`, `postgres-data`, `storage`) together with a consistent database snapshot and the Compose file before any maintenance. Do not claim a successful business handoff if model, data, or permission checks are pending.

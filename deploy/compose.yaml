@@ -1,0 +1,733 @@
+# Generated with node src/build.mjs. Dedicated fresh installations only.
+name: yiwen-quickstart
+x-app: &app yiask/dataagent3@sha256:7cd03a3516a296dbbc73db3338c6effce173729d73ec055dfdc7093c2672b102
+x-log: &log
+  driver: json-file
+  options: {max-size: 10m, max-file: "3"}
+
+services:
+  bootstrap:
+    image: *app
+    user: "0:0"
+    network_mode: none
+    restart: "no"
+    healthcheck: {disable: true}
+    command: [node, /bootstrap.mjs]
+    configs: [bootstrap.mjs]
+    volumes:
+      - settings:/settings
+      - pg-auth:/pg-auth
+      - postgres-data:/pg
+      - storage:/app/storage
+    logging: *log
+
+  postgres:
+    image: pgvector/pgvector@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+    depends_on:
+      bootstrap: {condition: service_completed_successfully}
+    restart: unless-stopped
+    stop_grace_period: 60s
+    environment:
+      POSTGRES_DB: dataagent
+      POSTGRES_PASSWORD_FILE: /pg-auth/postgres
+      PGDATA: /var/lib/postgresql/data/cluster
+    configs:
+      - source: init.sh
+        target: /docker-entrypoint-initdb.d/10-dataagent.sh
+    volumes:
+      - pg-auth:/pg-auth:ro
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'PGPASSWORD="$$(cat /pg-auth/db)" psql -h 127.0.0.1 -U dataagent_app -d dataagent -Atqc "SELECT 1" >/dev/null']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    logging: *log
+
+  dataagent:
+    image: *app
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: unless-stopped
+    stop_grace_period: 60s
+    ports:
+      - "127.0.0.1:${DATAAGENT_PORT:-13000}:13000"
+    environment:
+      APP_CONFIG_FILE: /run/yiwen/config.yml
+      APP_PUBLIC_ORIGIN: ${DATAAGENT_ORIGIN:-http://localhost:${DATAAGENT_PORT:-13000}}
+      APP_BASE_PATH: /
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - settings:/settings
+      - storage:/app/storage
+    tmpfs:
+      - /run/yiwen:uid=1000,gid=1000,mode=0700
+    configs: [start.mjs, setup.html]
+    command: [node, /start.mjs]
+    healthcheck:
+      test: [CMD, node, /start.mjs, --health]
+      interval: 15s
+      timeout: 8s
+      start_period: 120s
+      retries: 5
+    logging: *log
+
+volumes:
+  settings:
+  pg-auth:
+  postgres-data:
+  storage:
+
+configs:
+  bootstrap.mjs:
+    content: |
+      // Runs once per Compose up, without networking. Never reconstruct a partial set.
+      import {
+        chownSync,
+        chmodSync,
+        existsSync,
+        readFileSync,
+        readdirSync,
+        writeFileSync,
+      } from "node:fs";
+      import { randomBytes } from "node:crypto";
+
+      const app = 1000;
+      const pg = 999;
+      const storage = "/app/storage";
+      const roots = ["/settings", "/pg-auth", "/pg", storage];
+      function stop() {
+        throw new Error(
+          "Incomplete or mismatched DataAgent volumes. Stop and restore settings, pg-auth, postgres-data and storage together; do not regenerate keys.",
+        );
+      }
+      function write(file, value, uid) {
+        writeFileSync(file, value, { flag: "wx", mode: 0o600, flush: true });
+        chownSync(file, uid, uid);
+      }
+      function read(file) {
+        if (!existsSync(file)) stop();
+        const value = readFileSync(file, "utf8");
+        if (!/^[a-f0-9]{64}$$/.test(value)) stop();
+        return value;
+      }
+      const secret = () => randomBytes(32).toString("hex");
+      if (roots.every((root) => readdirSync(root).length === 0)) {
+        for (const [root, uid] of [
+          ["/settings", app],
+          ["/pg-auth", pg],
+          [storage, app],
+          ["/pg", pg],
+        ]) {
+          chmodSync(root, 0o700);
+          chownSync(root, uid, uid);
+        }
+        const id = secret();
+        write("/pg/instance", id, pg);
+        write(storage + "/.yiwen-instance", id, app);
+        write("/pg-auth/postgres", secret(), pg);
+        write("/settings/master", secret(), app);
+        for (const name of ["db", "analytics"]) {
+          const password = secret();
+          write("/settings/" + name, password, app);
+          write("/pg-auth/" + name, password, pg);
+        }
+        write("/settings/instance", id, app);
+        console.log("New DataAgent instance prepared.");
+      } else {
+        const id = read("/settings/instance");
+        if (read("/pg/instance") !== id || read(storage + "/.yiwen-instance") !== id)
+          stop();
+        read("/pg-auth/postgres");
+        read("/settings/master");
+        if (
+          existsSync(storage + "/.yiwen-admin") &&
+          !existsSync("/settings/admin.json")
+        )
+          stop();
+        for (const name of ["db", "analytics"]) {
+          if (read("/settings/" + name) !== read("/pg-auth/" + name)) stop();
+        }
+        if (
+          existsSync("/settings/admin.json") &&
+          !existsSync("/pg/cluster/PG_VERSION")
+        )
+          stop();
+        console.log("Existing DataAgent instance preserved.");
+      }
+  init.sh:
+    content: |
+      # Sourced by PostgreSQL only when creating the dedicated cluster.
+      (
+        set -eu
+        export APP_PASS="$$(cat /pg-auth/db)"
+        export ANALYTICS_PASS="$$(cat /pg-auth/analytics)"
+        test -n "$$APP_PASS" && test -n "$$ANALYTICS_PASS" || exit 1
+        psql -v ON_ERROR_STOP=1 --username postgres --dbname dataagent <<'SQL'
+      \getenv app_pass APP_PASS
+      \getenv analytics_pass ANALYTICS_PASS
+      BEGIN;
+      CREATE ROLE dataagent_app LOGIN PASSWORD :'app_pass';
+      CREATE ROLE dataagent_analytics LOGIN PASSWORD :'analytics_pass';
+      REVOKE ALL ON DATABASE dataagent FROM PUBLIC;
+      GRANT CONNECT ON DATABASE dataagent TO dataagent_app, dataagent_analytics;
+      REVOKE ALL ON SCHEMA public FROM PUBLIC;
+      GRANT USAGE, CREATE ON SCHEMA public TO dataagent_app;
+      CREATE SCHEMA analytics AUTHORIZATION dataagent_analytics;
+      ALTER ROLE dataagent_app IN DATABASE dataagent SET search_path = public;
+      ALTER ROLE dataagent_analytics IN DATABASE dataagent SET search_path = analytics;
+      CREATE EXTENSION vector WITH SCHEMA public;
+      REVOKE CONNECT ON DATABASE postgres, template1 FROM PUBLIC;
+      COMMIT;
+      SQL
+      )
+  start.mjs:
+    content: |
+      // Single-instance installer. Only the application's normal initialAdmin seed creates users.
+      import { createServer } from "node:http";
+      import { randomBytes } from "node:crypto";
+      import {
+        existsSync,
+        readFileSync,
+        renameSync,
+        unlinkSync,
+        writeFileSync,
+      } from "node:fs";
+
+      const temp = "/run/yiwen/";
+      const codeFile = temp + "setup-code";
+      const adminFile = "/settings/admin.json";
+      const configFile = process.env.APP_CONFIG_FILE;
+      const origin = new URL(process.env.APP_PUBLIC_ORIGIN);
+      const local = "http://127.0.0.1:13000";
+      const read = (file) => readFileSync(file, "utf8");
+      const random = () => randomBytes(32).toString("hex");
+      function save(file, value) {
+        writeFileSync(file + ".tmp", JSON.stringify(value), {
+          mode: 0o600,
+          flush: true,
+        });
+        renameSync(file + ".tmp", file);
+      }
+
+      async function setup() {
+        const code = randomBytes(16).toString("hex");
+        const page = read("/setup.html");
+        let done = false;
+        const server = createServer(
+          { requestTimeout: 15000, headersTimeout: 10000 },
+          async (req, res) => {
+            res.setHeader("Cache-Control", "no-store");
+            res.setHeader("X-Content-Type-Options", "nosniff");
+            res.setHeader("Referrer-Policy", "no-referrer");
+            res.setHeader(
+              "Content-Security-Policy",
+              "default-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'",
+            );
+            const end = (status, text = "") => {
+              res.writeHead(status);
+              res.end(text);
+            };
+            if (req.method === "GET" && req.url === "/setup/status")
+              return end(200, "needs_admin");
+            if (req.method === "GET" && req.url === "/") {
+              res.setHeader("Content-Type", "text/html; charset=utf-8");
+              return end(200, page);
+            }
+            if (req.method !== "POST" || req.url !== "/setup") return end(404);
+            if (
+              req.headers.origin !== origin.origin ||
+              req.headers["content-type"] !== "application/json"
+            )
+              return end(403);
+            if (
+              !Number(req.headers["content-length"]) ||
+              Number(req.headers["content-length"]) > 4096
+            )
+              return end(413);
+            let input;
+            try {
+              let body = "";
+              req.setEncoding("utf8");
+              for await (const chunk of req) body += chunk;
+              input = JSON.parse(body);
+            } catch {
+              return end(400);
+            }
+            if (done || input?.code !== code) return end(403);
+            const { username, email, password } = input;
+            if (
+              typeof username !== "string" ||
+              !/^[a-zA-Z0-9_.]{3,30}$$/.test(username) ||
+              typeof email !== "string" ||
+              email.length > 254 ||
+              !/^(?!\.)(?!.*\.\.)[a-zA-Z0-9_'+.%-]*[a-zA-Z0-9_+%-]@([a-zA-Z0-9][a-zA-Z0-9-]*\.)+[a-zA-Z]{2,}$$/.test(
+                email,
+              ) ||
+              typeof password !== "string" ||
+              password.trim().length < 12 ||
+              password.length > 128
+            )
+              return end(422);
+            // Synchronous, exclusive claim before another request can run.
+            done = true;
+            save(adminFile, {
+              username: username.toLowerCase(),
+              email: email.toLowerCase(),
+              password,
+            });
+            unlinkSync(codeFile);
+            res.setHeader("Connection", "close");
+            end(202);
+            server.close();
+          },
+        );
+        await new Promise((resolve, reject) => {
+          server.once("error", reject);
+          server.once("close", resolve);
+          server.listen(13000, "0.0.0.0", () => {
+            writeFileSync(codeFile, code + "\n", { mode: 0o600 });
+            console.log(
+              "Administrator setup pending. In a private terminal run: docker compose exec dataagent cat /run/yiwen/setup-code",
+            );
+          });
+        });
+      }
+
+      async function start() {
+        if (
+          origin.origin !== process.env.APP_PUBLIC_ORIGIN ||
+          (origin.protocol !== "https:" &&
+            !(
+              origin.protocol === "http:" &&
+              ["localhost", "127.0.0.1"].includes(origin.hostname)
+            ))
+        ) {
+          throw new Error(
+            "DATAAGENT_ORIGIN must be an HTTPS origin or local HTTP origin without a trailing slash.",
+          );
+        }
+        if (read("/settings/instance") !== read("/app/storage/.yiwen-instance"))
+          throw new Error("Mismatched DataAgent storage.");
+        const initialized = "/app/storage/.yiwen-admin";
+        if (!existsSync(adminFile)) {
+          if (existsSync(initialized))
+            throw new Error("Restore the original administrator settings volume.");
+          await setup();
+        }
+        if (!existsSync(initialized))
+          writeFileSync(initialized, "claimed", { flag: "wx", mode: 0o600 });
+        const admin = JSON.parse(read(adminFile));
+        if (!admin.username || !admin.email)
+          throw new Error("Invalid administrator metadata.");
+        const config = {
+          i18n: { defaultLocale: "zh-CN" },
+          client: { app: { title: "DataAgent" } },
+          secrets: { keys: [{ version: 1, key: read("/settings/master") }] },
+          users: { initialAdmin: { ...admin, password: admin.password || random() } },
+          auth: {
+            emailAndPassword: {
+              enabled: true,
+              autoSignIn: true,
+              disableSignUp: true,
+            },
+            session: { storeSessionInDatabase: true },
+          },
+          database: {
+            default: "main",
+            connections: {
+              main: {
+                dialect: "postgres",
+                host: "postgres",
+                port: 5432,
+                database: "dataagent",
+                username: "dataagent_app",
+                password: read("/settings/db"),
+                ssl: false,
+                schemaManagement: "managed",
+                migrations: { autoRun: true },
+                seeds: { autoRun: true },
+              },
+            },
+          },
+          jobs: { default: "memory" },
+          queue: { default: "memory" },
+          notification: { channels: { inbox: { type: "in-app" } } },
+          yiask: { requireLlmBinding: true },
+        };
+        process.env.YIASK_ANALYTICS_PASSWORD = read("/settings/analytics");
+        save(configFile, config);
+        if (admin.password) {
+          // Preserve pending credentials across an interrupted seed, never as a permanent default.
+          const timer = setInterval(async () => {
+            if (!(await live("/api/healthz", true))) return;
+            clearInterval(timer);
+            delete admin.password;
+            save(adminFile, admin);
+            config.users.initialAdmin.password = random();
+            save(configFile, config);
+          }, 2000);
+          timer.unref();
+        }
+        await import("/app/dist/docker/entrypoint.mjs");
+      }
+
+      async function live(path, json = false) {
+        try {
+          const res = await fetch(local + path, {
+            signal: AbortSignal.timeout(2000),
+          });
+          return (
+            res.ok &&
+            (json
+              ? (await res.json()).ok === true
+              : (await res.text()) === "needs_admin")
+          );
+        } catch {
+          return false;
+        }
+      }
+
+      async function submit() {
+        if (existsSync(adminFile))
+          throw new Error(
+            "Administrator already initialized or pending seed. No changes made.",
+          );
+        let body = "";
+        for await (const chunk of process.stdin) body += chunk;
+        const res = await fetch(local + "/setup", {
+          method: "POST",
+          headers: { origin: origin.origin, "content-type": "application/json" },
+          body: JSON.stringify({ ...JSON.parse(body), code: read(codeFile).trim() }),
+        });
+        if (res.status !== 202)
+          throw new Error("Check administrator input and instance state.");
+        console.log(
+          "Administrator configuration accepted; waiting for application startup.",
+        );
+      }
+
+      try {
+        if (process.argv[2] === "--admin-stdin") await submit();
+        else if (process.argv[2] === "--health") {
+          if (!existsSync(codeFile) || !(await live("/setup/status")))
+            await import("/app/dist/docker/healthcheck.mjs");
+        } else if (process.argv[2] === "--status") {
+          const status =
+            existsSync(codeFile) && (await live("/setup/status"))
+              ? "needs_admin"
+              : (await live("/api/healthz", true))
+                ? "web_ready"
+                : "starting";
+          console.log(JSON.stringify({ status, origin: origin.origin }));
+        } else await start();
+      } catch (e) {
+        console.error(
+          "DataAgent startup or setup failed. Verify the origin, input, volumes and database; see service logs.",
+          e.code || e.name,
+        );
+        process.exitCode = 1;
+      }
+  setup.html:
+    content: |
+      <!doctype html>
+      <html lang="zh-CN">
+        <head>
+          <meta charset="utf-8" />
+          <meta name="viewport" content="width=device-width, initial-scale=1" />
+          <title>DataAgent · Setup</title>
+          <style>
+            :root {
+              color-scheme: light dark;
+              --paper: #fff;
+              --text: #182333;
+              --muted: #56667b;
+              --line: #d3dce7;
+              --soft: #f3f7fb;
+              --accent: #1557c5;
+              --on-accent: white;
+              --error: #b52a31;
+            }
+            @media (prefers-color-scheme: dark) {
+              :root {
+                --paper: #171f2b;
+                --text: #eef3fa;
+                --muted: #b3c1d3;
+                --line: #414f63;
+                --soft: #101621;
+                --accent: #92bcff;
+                --on-accent: #10254b;
+                --error: #ff9898;
+              }
+            }
+            * {
+              box-sizing: border-box;
+            }
+            body {
+              margin: 0;
+              background: var(--soft);
+              color: var(--text);
+              font:
+                15px/1.55 system-ui,
+                sans-serif;
+              display: grid;
+              min-height: 100dvh;
+              place-items: center;
+              padding: 24px 14px;
+            }
+            main {
+              background: var(--paper);
+              border: 1px solid var(--line);
+              padding: clamp(20px, 5vw, 36px);
+              border-radius: 20px;
+              width: min(100%, 480px);
+              min-width: 0;
+            }
+            header {
+              display: flex;
+              align-items: center;
+              justify-content: space-between;
+              color: var(--accent);
+              font-weight: 700;
+            }
+            button,
+            input {
+              font: inherit;
+              color: inherit;
+              border-radius: 9px;
+            }
+            button {
+              cursor: pointer;
+            }
+            #lang {
+              background: none;
+              border: none;
+              color: var(--muted);
+              padding: 8px 0 8px 10px;
+            }
+            h1 {
+              font-size: 25px;
+              margin: 16px 0 4px;
+            }
+            p {
+              color: var(--muted);
+              margin: 4px 0 16px;
+            }
+            label {
+              display: block;
+              font-size: 14px;
+              font-weight: 550;
+              margin: 16px 0 6px;
+            }
+            input,
+            code,
+            #submit {
+              display: block;
+              width: 100%;
+              padding: 10px 12px;
+            }
+            input {
+              border: 1px solid var(--line);
+              background: var(--paper);
+              font-size: 16px;
+            }
+            :focus-visible {
+              outline: 2px solid var(--accent);
+              outline-offset: 2px;
+            }
+            code {
+              font-size: 13px;
+              overflow-wrap: anywhere;
+              background: var(--soft);
+              border-radius: 8px;
+            }
+            small {
+              display: block;
+              color: var(--muted);
+              margin: 6px 0;
+            }
+            #submit {
+              margin-top: 22px;
+              border: none;
+              background: var(--accent);
+              color: var(--on-accent);
+              font-weight: 600;
+              min-height: 46px;
+            }
+            #submit:disabled {
+              opacity: 0.6;
+            }
+            #notice:not(:empty) {
+              margin-top: 14px;
+            }
+            .error {
+              color: var(--error);
+            }
+          </style>
+        </head>
+        <body>
+          <main>
+            <header>Yiwen DataAgent<button type="button" id="lang"></button></header>
+            <h1 data-t="title"></h1>
+            <p data-t="note"></p>
+            <form>
+              <label for="code" data-t="code"></label>
+              <input
+                id="code"
+                name="code"
+                autocomplete="off"
+                maxlength="32"
+                required
+                spellcheck="false"
+              />
+              <small data-t="help"></small>
+              <code>docker compose exec dataagent cat /run/yiwen/setup-code</code>
+              <label for="username" data-t="name"></label>
+              <input
+                id="username"
+                name="username"
+                value="admin"
+                pattern="[a-zA-Z0-9_.]{3,30}"
+                required
+                autocomplete="username"
+              />
+              <label for="email" data-t="email"></label>
+              <input
+                id="email"
+                name="email"
+                type="email"
+                maxlength="254"
+                required
+                autocomplete="email"
+              />
+              <label for="password" data-t="password"></label>
+              <input
+                id="password"
+                name="password"
+                type="password"
+                minlength="12"
+                maxlength="128"
+                required
+                autocomplete="new-password"
+              />
+              <label for="confirm" data-t="confirm"></label>
+              <input
+                id="confirm"
+                type="password"
+                minlength="12"
+                maxlength="128"
+                required
+                autocomplete="new-password"
+              />
+              <button id="submit" data-t="submit"></button>
+            </form>
+            <div id="notice" role="status" aria-live="polite"></div>
+          </main>
+          <script>
+            const messages = {
+              zh: {
+                lang: "English",
+                title: "创建管理员账号",
+                note: "仅首次安装需要。登录后再连接企业大模型和数据源。",
+                code: "一次性初始化码",
+                help: "在服务器部署目录运行以下命令，复制结果到上方。请勿分享。",
+                name: "用户名（3–30 位英文、数字、下划线或点）",
+                email: "工作邮箱",
+                password: "密码（至少 12 位）",
+                confirm: "确认密码",
+                submit: "创建管理员并启动",
+                mismatch: "两次密码不一致，请重新输入。",
+                invalid: "请检查邮箱、用户名和密码格式。",
+                denied:
+                  "初始化码或访问地址不正确。请核对安装地址，并重新获取初始化码。",
+                failed: "未能确认提交结果，请刷新页面检查服务状态。",
+                starting: "正在初始化数据库和服务，完成后将自动打开登录页面。",
+                timeout:
+                  "应用尚未就绪。请在服务器检查 docker compose ps 和服务日志。",
+              },
+              en: {
+                lang: "中文",
+                title: "Create an administrator",
+                note: "One-time setup. Connect your company model and data sources after sign-in.",
+                code: "One-time setup code",
+                help: "Run this in the deployment directory on the server. Paste the result above. Keep it private.",
+                name: "Username (3–30 letters, digits, _ or .)",
+                email: "Work email",
+                password: "Password (12 characters minimum)",
+                confirm: "Confirm password",
+                submit: "Create administrator and start",
+                mismatch: "Passwords do not match.",
+                invalid: "Check the email, username and password requirements.",
+                denied:
+                  "Check the installation URL and retrieve the current setup code.",
+                failed:
+                  "Could not confirm setup. Refresh to check the service status.",
+                starting:
+                  "Starting the database and services. The sign-in page will open automatically.",
+                timeout:
+                  "Not ready yet. Check docker compose ps and service logs on the server.",
+              },
+            };
+            const $$ = (id) => document.getElementById(id);
+            let language = navigator.language.startsWith("zh") ? "zh" : "en";
+            let notice = "";
+            function render() {
+              document.documentElement.lang = language === "zh" ? "zh-CN" : "en";
+              document
+                .querySelectorAll("[data-t]")
+                .forEach((el) => (el.textContent = messages[language][el.dataset.t]));
+              $$("lang").textContent = messages[language].lang;
+              $$("notice").textContent = messages[language][notice] || "";
+              $$("notice").className = notice === "starting" ? "" : "error";
+            }
+            $$("lang").onclick = () => {
+              language = language === "zh" ? "en" : "zh";
+              render();
+            };
+            render();
+            document.querySelector("form").onsubmit = async (e) => {
+              e.preventDefault();
+              const form = e.currentTarget;
+              if ($$("password").value !== $$("confirm").value) {
+                notice = "mismatch";
+                render();
+                return;
+              }
+              $$("submit").disabled = true;
+              try {
+                const result = await fetch("/setup", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify(Object.fromEntries(new FormData(form))),
+                });
+                if (result.status === 202) {
+                  form.reset();
+                  form.hidden = true;
+                  notice = "starting";
+                  render();
+                  for (let i = 0; i < 120; i++) {
+                    await new Promise((resolve) => setTimeout(resolve, 2000));
+                    try {
+                      const health = await fetch("/api/healthz", {
+                        cache: "no-store",
+                      });
+                      if (health.ok && (await health.json()).ok === true) {
+                        location.replace("/");
+                        return;
+                      }
+                    } catch {}
+                  }
+                  notice = "timeout";
+                  render();
+                  return;
+                }
+                notice = result.status === 403 ? "denied" : "invalid";
+              } catch {
+                notice = "failed";
+              }
+              $$("submit").disabled = false;
+              render();
+            };
+          </script>
+        </body>
+      </html>

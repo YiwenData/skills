@@ -1,0 +1,81 @@
+# Generated with node src/build.mjs. Dedicated fresh installations only.
+name: yiwen-quickstart
+x-app: &app yiask/dataagent3@sha256:7cd03a3516a296dbbc73db3338c6effce173729d73ec055dfdc7093c2672b102
+x-log: &log
+  driver: json-file
+  options: {max-size: 10m, max-file: "3"}
+
+services:
+  bootstrap:
+    image: *app
+    user: "0:0"
+    network_mode: none
+    restart: "no"
+    healthcheck: {disable: true}
+    command: [node, /bootstrap.mjs]
+    configs: [bootstrap.mjs]
+    volumes:
+      - settings:/settings
+      - pg-auth:/pg-auth
+      - postgres-data:/pg
+      - storage:/app/storage
+    logging: *log
+
+  postgres:
+    image: pgvector/pgvector@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+    depends_on:
+      bootstrap: {condition: service_completed_successfully}
+    restart: unless-stopped
+    stop_grace_period: 60s
+    environment:
+      POSTGRES_DB: dataagent
+      POSTGRES_PASSWORD_FILE: /pg-auth/postgres
+      PGDATA: /var/lib/postgresql/data/cluster
+    configs:
+      - source: init.sh
+        target: /docker-entrypoint-initdb.d/10-dataagent.sh
+    volumes:
+      - pg-auth:/pg-auth:ro
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'PGPASSWORD="$$(cat /pg-auth/db)" psql -h 127.0.0.1 -U dataagent_app -d dataagent -Atqc "SELECT 1" >/dev/null']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    logging: *log
+
+  dataagent:
+    image: *app
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: unless-stopped
+    stop_grace_period: 60s
+    ports:
+      - "127.0.0.1:${DATAAGENT_PORT:-13000}:13000"
+    environment:
+      APP_CONFIG_FILE: /run/yiwen/config.yml
+      APP_PUBLIC_ORIGIN: ${DATAAGENT_ORIGIN:-http://localhost:${DATAAGENT_PORT:-13000}}
+      APP_BASE_PATH: /
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - settings:/settings
+      - storage:/app/storage
+    tmpfs:
+      - /run/yiwen:uid=1000,gid=1000,mode=0700
+    configs: [start.mjs, setup.html]
+    command: [node, /start.mjs]
+    healthcheck:
+      test: [CMD, node, /start.mjs, --health]
+      interval: 15s
+      timeout: 8s
+      start_period: 120s
+      retries: 5
+    logging: *log
+
+volumes:
+  settings:
+  pg-auth:
+  postgres-data:
+  storage:
+
+configs:

@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DataAgent · Setup</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --paper: #fff;
+        --text: #182333;
+        --muted: #56667b;
+        --line: #d3dce7;
+        --soft: #f3f7fb;
+        --accent: #1557c5;
+        --on-accent: white;
+        --error: #b52a31;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --paper: #171f2b;
+          --text: #eef3fa;
+          --muted: #b3c1d3;
+          --line: #414f63;
+          --soft: #101621;
+          --accent: #92bcff;
+          --on-accent: #10254b;
+          --error: #ff9898;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--soft);
+        color: var(--text);
+        font:
+          15px/1.55 system-ui,
+          sans-serif;
+        display: grid;
+        min-height: 100dvh;
+        place-items: center;
+        padding: 24px 14px;
+      }
+      main {
+        background: var(--paper);
+        border: 1px solid var(--line);
+        padding: clamp(20px, 5vw, 36px);
+        border-radius: 20px;
+        width: min(100%, 480px);
+        min-width: 0;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        color: var(--accent);
+        font-weight: 700;
+      }
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+        border-radius: 9px;
+      }
+      button {
+        cursor: pointer;
+      }
+      #lang {
+        background: none;
+        border: none;
+        color: var(--muted);
+        padding: 8px 0 8px 10px;
+      }
+      h1 {
+        font-size: 25px;
+        margin: 16px 0 4px;
+      }
+      p {
+        color: var(--muted);
+        margin: 4px 0 16px;
+      }
+      label {
+        display: block;
+        font-size: 14px;
+        font-weight: 550;
+        margin: 16px 0 6px;
+      }
+      input,
+      code,
+      #submit {
+        display: block;
+        width: 100%;
+        padding: 10px 12px;
+      }
+      input {
+        border: 1px solid var(--line);
+        background: var(--paper);
+        font-size: 16px;
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      code {
+        font-size: 13px;
+        overflow-wrap: anywhere;
+        background: var(--soft);
+        border-radius: 8px;
+      }
+      small {
+        display: block;
+        color: var(--muted);
+        margin: 6px 0;
+      }
+      #submit {
+        margin-top: 22px;
+        border: none;
+        background: var(--accent);
+        color: var(--on-accent);
+        font-weight: 600;
+        min-height: 46px;
+      }
+      #submit:disabled {
+        opacity: 0.6;
+      }
+      #notice:not(:empty) {
+        margin-top: 14px;
+      }
+      .error {
+        color: var(--error);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>Yiwen DataAgent<button type="button" id="lang"></button></header>
+      <h1 data-t="title"></h1>
+      <p data-t="note"></p>
+      <form>
+        <label for="code" data-t="code"></label>
+        <input
+          id="code"
+          name="code"
+          autocomplete="off"
+          maxlength="32"
+          required
+          spellcheck="false"
+        />
+        <small data-t="help"></small>
+        <code>docker compose exec dataagent cat /run/yiwen/setup-code</code>
+        <label for="username" data-t="name"></label>
+        <input
+          id="username"
+          name="username"
+          value="admin"
+          pattern="[a-zA-Z0-9_.]{3,30}"
+          required
+          autocomplete="username"
+        />
+        <label for="email" data-t="email"></label>
+        <input
+          id="email"
+          name="email"
+          type="email"
+          maxlength="254"
+          required
+          autocomplete="email"
+        />
+        <label for="password" data-t="password"></label>
+        <input
+          id="password"
+          name="password"
+          type="password"
+          minlength="12"
+          maxlength="128"
+          required
+          autocomplete="new-password"
+        />
+        <label for="confirm" data-t="confirm"></label>
+        <input
+          id="confirm"
+          type="password"
+          minlength="12"
+          maxlength="128"
+          required
+          autocomplete="new-password"
+        />
+        <button id="submit" data-t="submit"></button>
+      </form>
+      <div id="notice" role="status" aria-live="polite"></div>
+    </main>
+    <script>
+      const messages = {
+        zh: {
+          lang: "English",
+          title: "创建管理员账号",
+          note: "仅首次安装需要。登录后再连接企业大模型和数据源。",
+          code: "一次性初始化码",
+          help: "在服务器部署目录运行以下命令，复制结果到上方。请勿分享。",
+          name: "用户名（3–30 位英文、数字、下划线或点）",
+          email: "工作邮箱",
+          password: "密码（至少 12 位）",
+          confirm: "确认密码",
+          submit: "创建管理员并启动",
+          mismatch: "两次密码不一致，请重新输入。",
+          invalid: "请检查邮箱、用户名和密码格式。",
+          denied:
+            "初始化码或访问地址不正确。请核对安装地址，并重新获取初始化码。",
+          failed: "未能确认提交结果，请刷新页面检查服务状态。",
+          starting: "正在初始化数据库和服务，完成后将自动打开登录页面。",
+          timeout:
+            "应用尚未就绪。请在服务器检查 docker compose ps 和服务日志。",
+        },
+        en: {
+          lang: "中文",
+          title: "Create an administrator",
+          note: "One-time setup. Connect your company model and data sources after sign-in.",
+          code: "One-time setup code",
+          help: "Run this in the deployment directory on the server. Paste the result above. Keep it private.",
+          name: "Username (3–30 letters, digits, _ or .)",
+          email: "Work email",
+          password: "Password (12 characters minimum)",
+          confirm: "Confirm password",
+          submit: "Create administrator and start",
+          mismatch: "Passwords do not match.",
+          invalid: "Check the email, username and password requirements.",
+          denied:
+            "Check the installation URL and retrieve the current setup code.",
+          failed:
+            "Could not confirm setup. Refresh to check the service status.",
+          starting:
+            "Starting the database and services. The sign-in page will open automatically.",
+          timeout:
+            "Not ready yet. Check docker compose ps and service logs on the server.",
+        },
+      };
+      const $ = (id) => document.getElementById(id);
+      let language = navigator.language.startsWith("zh") ? "zh" : "en";
+      let notice = "";
+      function render() {
+        document.documentElement.lang = language === "zh" ? "zh-CN" : "en";
+        document
+          .querySelectorAll("[data-t]")
+          .forEach((el) => (el.textContent = messages[language][el.dataset.t]));
+        $("lang").textContent = messages[language].lang;
+        $("notice").textContent = messages[language][notice] || "";
+        $("notice").className = notice === "starting" ? "" : "error";
+      }
+      $("lang").onclick = () => {
+        language = language === "zh" ? "en" : "zh";
+        render();
+      };
+      render();
+      document.querySelector("form").onsubmit = async (e) => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        if ($("password").value !== $("confirm").value) {
+          notice = "mismatch";
+          render();
+          return;
+        }
+        $("submit").disabled = true;
+        try {
+          const result = await fetch("/setup", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(Object.fromEntries(new FormData(form))),
+          });
+          if (result.status === 202) {
+            form.reset();
+            form.hidden = true;
+            notice = "starting";
+            render();
+            for (let i = 0; i < 120; i++) {
+              await new Promise((resolve) => setTimeout(resolve, 2000));
+              try {
+                const health = await fetch("/api/healthz", {
+                  cache: "no-store",
+                });
+                if (health.ok && (await health.json()).ok === true) {
+                  location.replace("/");
+                  return;
+                }
+              } catch {}
+            }
+            notice = "timeout";
+            render();
+            return;
+          }
+          notice = result.status === 403 ? "denied" : "invalid";
+        } catch {
+          notice = "failed";
+        }
+        $("submit").disabled = false;
+        render();
+      };
+    </script>
+  </body>
+</html>

@@ -1,0 +1,163 @@
+// Opt-in Docker integration test. Uses only a unique disposable project.
+import { strict as assert } from "node:assert";
+import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { createServer } from "node:net";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+
+const project = "ywtest" + randomBytes(8).toString("hex");
+const socket = createServer();
+await new Promise((resolve) => socket.listen(0, "127.0.0.1", resolve));
+const port = socket.address().port;
+await new Promise((resolve) => socket.close(resolve));
+const origin = "http://localhost:" + port;
+const file = fileURLToPath(new URL("../deploy/compose.yaml", import.meta.url));
+
+function run(args, input = "", required = true) {
+  const result = spawnSync(
+    "docker",
+    ["compose", "--env-file", "/dev/null", "-p", project, "-f", file, ...args],
+    {
+      input,
+      encoding: "utf8",
+      timeout: 300000,
+      env: {
+        ...process.env,
+        DATAAGENT_PORT: String(port),
+        DATAAGENT_ORIGIN: origin,
+      },
+    },
+  );
+  if (required && result.status !== 0)
+    throw Error(args[0] + " failed: " + result.stderr.slice(-350));
+  return result;
+}
+const exec = (...args) => run(["exec", "-T", ...args]).stdout.trim();
+const app = (...args) => exec("dataagent", "node", ...args);
+const state = () => JSON.parse(app("/start.mjs", "--status")).status;
+const sql = (q) =>
+  exec("postgres", "psql", "-U", "postgres", "-d", "dataagent", "-Atqc", q);
+async function ready() {
+  for (let i = 0; i < 90; i++) {
+    const probe = run(
+      ["exec", "-T", "dataagent", "node", "/app/dist/docker/healthcheck.mjs"],
+      "",
+      false,
+    );
+    if (
+      probe.status === 0 &&
+      state() === "web_ready" &&
+      app("-e", 'console.log(!require("/settings/admin.json").password)') ===
+        "true"
+    )
+      return;
+    await sleep(2000);
+  }
+  throw Error("Application or worker did not become ready");
+}
+const post = async (code, address = origin) =>
+  (
+    await fetch("http://127.0.0.1:" + port + "/setup", {
+      method: "POST",
+      headers: { origin: address, "content-type": "application/json" },
+      body: JSON.stringify({ code }),
+    })
+  ).status;
+try {
+  run(["config", "--quiet"]);
+  run(["up", "-d"]);
+  for (let i = 0; i < 20 && state() !== "needs_admin"; i++) await sleep(500);
+  assert.equal(state(), "needs_admin");
+  assert.match(run(["port", "dataagent", "13000"]).stdout, /^127\.0\.0\.1:/);
+  assert.equal(
+    sql("select count(*) from pg_extension where extname='vector'"),
+    "1",
+  );
+  assert.equal(
+    sql(
+      "select has_schema_privilege('dataagent_app','analytics','usage'),has_schema_privilege('dataagent_analytics','public','usage')",
+    ),
+    "f|f",
+  );
+  const code = exec("dataagent", "cat", "/run/yiwen/setup-code");
+  assert.equal(await post("invalid"), 403);
+  assert.equal(await post(code, "https://invalid.example"), 403);
+  assert.equal(await post(code), 422);
+  console.log(
+    "PASS: loopback, isolated database roles, setup code and input checks",
+  );
+  const password = randomBytes(24).toString("hex");
+  const credentials = JSON.stringify({
+    username: "sample_admin",
+    email: "admin@example.com",
+    password,
+  });
+  const submit = [
+    "exec",
+    "-T",
+    "dataagent",
+    "node",
+    "/start.mjs",
+    "--admin-stdin",
+  ];
+  run(submit, credentials);
+  await ready();
+  assert.notEqual(run(submit, credentials, false).status, 0);
+  assert.equal(sql('select username from "user"'), "sample_admin");
+  const logs = run(["logs", "--no-color"]).stdout;
+  assert.ok(!logs.includes(password) && !logs.includes(code));
+  assert.equal(
+    exec(
+      "dataagent",
+      "sh",
+      "-c",
+      "test ! -f /run/yiwen/setup-code && test ! -e /pg-auth && echo ok",
+    ),
+    "ok",
+  );
+  assert.ok(
+    !exec("dataagent", "cat", "/run/yiwen/config.yml").includes(password),
+  );
+  app("/app/dist/cli/index.js", "config", "check");
+  console.log(
+    "PASS: first administrator, credential cleanup, Web, OpenCode, Worker, config",
+  );
+  const before = exec(
+    "dataagent",
+    "sha256sum",
+    "/settings/master",
+    "/settings/db",
+    "/settings/analytics",
+  );
+  run(["up", "-d", "--force-recreate"]);
+  await ready();
+  assert.equal(sql('select username from "user"'), "sample_admin");
+  assert.ok(
+    before ===
+      exec(
+        "dataagent",
+        "sha256sum",
+        "/settings/master",
+        "/settings/db",
+        "/settings/analytics",
+      ),
+  );
+  console.log("PASS: container recreation preserved account and keys");
+  run(["stop"]);
+  run([
+    "run",
+    "--no-deps",
+    "--rm",
+    "bootstrap",
+    "mv",
+    "/settings/master",
+    "/settings/master.saved",
+  ]);
+  const failed = run(["run", "--no-deps", "--rm", "bootstrap"], "", false);
+  assert.notEqual(failed.status, 0);
+  assert.match(failed.stderr, /Incomplete or mismatched/);
+  console.log("PASS: missing key stops bootstrap");
+} finally {
+  run(["down", "--volumes"]);
+}
