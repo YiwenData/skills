@@ -103,7 +103,7 @@ async function setup() {
     server.listen(13000, "0.0.0.0", () => {
       writeFileSync(codeFile, code + "\n", { mode: 0o600 });
       console.log(
-        "Administrator setup pending. In a private terminal run: docker compose exec dataagent cat /run/yiwen/setup-code",
+        "Administrator setup pending. Get the private link: docker compose exec -T dataagent node /start.mjs --setup-link",
       );
     });
   });
@@ -224,7 +224,23 @@ async function submit() {
 
 try {
   if (process.argv[2] === "--admin-stdin") await submit();
-  else if (process.argv[2] === "--health") {
+  else if (process.argv[2] === "--setup-link") {
+    if (
+      existsSync(adminFile) ||
+      !existsSync(codeFile) ||
+      !(await live("/setup/status"))
+    ) {
+      console.error(
+        "No pending administrator setup. Check --status or sign in at the application URL.",
+      );
+      process.exitCode = 1;
+    } else {
+      // Only this explicit, operator-invoked command may output a setup credential.
+      const link = new URL("/", origin);
+      link.hash = "setup=" + read(codeFile).trim();
+      console.log(link.href);
+    }
+  } else if (process.argv[2] === "--health") {
     if (!existsSync(codeFile) || !(await live("/setup/status")))
       await import("/app/dist/docker/healthcheck.mjs");
   } else if (process.argv[2] === "--status") {
@@ -235,7 +251,13 @@ try {
           ? "web_ready"
           : "starting";
     console.log(JSON.stringify({ status, origin: origin.origin }));
-  } else await start();
+  } else if (process.argv.length === 2) await start();
+  else {
+    console.error(
+      "Unknown option. Use --status, --setup-link, --health or --admin-stdin.",
+    );
+    process.exitCode = 1;
+  }
 } catch (e) {
   console.error(
     "DataAgent startup or setup failed. Verify the origin, input, volumes and database; see service logs.",

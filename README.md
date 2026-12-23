@@ -4,7 +4,7 @@
 
 让 AI 助手协助企业 IT 部署一套独立的数据库问答系统。部署后由企业管理员配置统一的对话模型、数据源和权限，业务同事用自己的账号登录。这里发布安装工具，**不包含 DataAgent 产品源码**。
 
-**v0.1.0-preview.1 · 仅用于全新单机试用。** 使用按摘要固定的预览镜像，免费版无需许可证，最多 3 个启用的人员账号（含管理员）。不含大模型服务、API 额度或内置 Embedding。已有实例请勿用此流程升级。
+**v0.1.0-preview.2 · 仅用于全新单机试用。** 使用按摘要固定的预览镜像，免费版无需许可证，最多 3 个启用的人员账号（含管理员）。不含大模型服务、API 额度或内置 Embedding。已有实例请勿用此流程升级。
 
 ## 安装方式，三选一
 
@@ -18,7 +18,7 @@ npx skills add YiwenData/skills --skill dataagent-deploy
 
 这只安装技能，不会创建服务器或启动应用。然后告诉助手：
 
-> 请使用 dataagent-deploy 在我指定的空白服务器上安装亿问 DataAgent。先检查环境，如需安装 Docker 请先确认。不要开放公网端口。完成后告诉我如何创建管理员、配置企业大模型和验证服务。
+> 请使用 dataagent-deploy 在我指定的空白服务器上安装亿问 DataAgent。先检查环境，如需安装 Docker 请先确认。不要开放公网端口。完成后在私聊里给我一次性创建管理员的链接，告诉我如何配置企业大模型和验证服务。
 
 也可以直接让具有终端和网络访问能力的助手阅读[原始 SKILL.md](https://raw.githubusercontent.com/YiwenData/skills/main/skills/dataagent-deploy/SKILL.md)。不需要在服务器安装 Node.js。
 
@@ -28,7 +28,7 @@ npx skills add YiwenData/skills --skill dataagent-deploy
 
 ```sh
 mkdir yiwen-dataagent && cd yiwen-dataagent
-curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.1/deploy/compose.yaml
+curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.2/deploy/compose.yaml
 docker compose up -d
 ```
 
@@ -39,7 +39,7 @@ docker compose up -d
 在装好 Docker 和 Compose 的主机上，先下载并审阅脚本，再执行：
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.1/deploy/install.sh
+curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.2/deploy/install.sh
 sh install.sh
 ```
 
@@ -47,10 +47,18 @@ sh install.sh
 
 ## 创建管理员
 
-1. 进入部署目录，打开 **http://localhost:13000/**。默认仅监听服务器回环地址。远程安装时，在自己电脑运行 `ssh -N -L 13000:127.0.0.1:13000 HOST` 并保持连接，HOST 换成获授权的 SSH 主机。自定义端口时同步调整隧道和浏览器地址。
-2. 在服务器部署目录的**私密终端**执行 `docker compose exec dataagent cat /run/yiwen/setup-code`。把一次性初始化码填入页面，设置用户名、邮箱和密码。不要把码或密码发给 AI。若初始化前重启容器，请重新取码。
+1. 在私聊里打开 AI 助手发来的「创建管理员账号」链接。交互式安装脚本也会在终端显示链接。远程安装时，先在自己的电脑上运行 `ssh -N -L 13000:127.0.0.1:13000 HOST` 并保持连接，HOST 换成获授权的 SSH 主机。自定义端口时同步调整隧道。
+2. 在浏览器直接设置用户名、工作邮箱和密码，不需要复制初始化码。不要转发链接或把管理员密码发给 AI。链接不按时间过期；预览不会消耗，首次成功提交即失效。提交前如果刷新了页面，请重新打开原链接；若应用容器重启，请重新获取链接。
 3. 等待启动后登录。初始化凭据只在首次创建账号时使用，Web 就绪后清除暂存的初始密码。已初始化的实例不会再次开放设置向导。
 4. 在 Welcome 配置企业自己的对话模型，按需在后台配置向量模型；接入业务数据库时优先使用限定范围的只读账号。给指定同事分配角色和资源，使用普通账号分别验证允许和禁止的查询。
+
+使用单文件 Compose、非交互脚本或需要重新获取链接时，在服务器部署目录的私密终端执行：
+
+```sh
+docker compose exec -T dataagent node /start.mjs --setup-link
+```
+
+普通状态输出和 `--json` 不含链接。若聊天工具截断链接，可访问 `http://localhost:13000/`，在部署目录运行 `docker compose exec dataagent cat /run/yiwen/setup-code` 并手动输入初始化码。
 
 无人值守初始化见 [Skill 的首次管理员步骤](skills/dataagent-deploy/SKILL.md#first-administrator-and-handoff)。不要在命令行参数或聊天里传密码。
 

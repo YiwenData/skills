@@ -288,7 +288,7 @@ configs:
           server.listen(13000, "0.0.0.0", () => {
             writeFileSync(codeFile, code + "\n", { mode: 0o600 });
             console.log(
-              "Administrator setup pending. In a private terminal run: docker compose exec dataagent cat /run/yiwen/setup-code",
+              "Administrator setup pending. Get the private link: docker compose exec -T dataagent node /start.mjs --setup-link",
             );
           });
         });
@@ -409,7 +409,23 @@ configs:
 
       try {
         if (process.argv[2] === "--admin-stdin") await submit();
-        else if (process.argv[2] === "--health") {
+        else if (process.argv[2] === "--setup-link") {
+          if (
+            existsSync(adminFile) ||
+            !existsSync(codeFile) ||
+            !(await live("/setup/status"))
+          ) {
+            console.error(
+              "No pending administrator setup. Check --status or sign in at the application URL.",
+            );
+            process.exitCode = 1;
+          } else {
+            // Only this explicit, operator-invoked command may output a setup credential.
+            const link = new URL("/", origin);
+            link.hash = "setup=" + read(codeFile).trim();
+            console.log(link.href);
+          }
+        } else if (process.argv[2] === "--health") {
           if (!existsSync(codeFile) || !(await live("/setup/status")))
             await import("/app/dist/docker/healthcheck.mjs");
         } else if (process.argv[2] === "--status") {
@@ -420,7 +436,13 @@ configs:
                 ? "web_ready"
                 : "starting";
           console.log(JSON.stringify({ status, origin: origin.origin }));
-        } else await start();
+        } else if (process.argv.length === 2) await start();
+        else {
+          console.error(
+            "Unknown option. Use --status, --setup-link, --health or --admin-stdin.",
+          );
+          process.exitCode = 1;
+        }
       } catch (e) {
         console.error(
           "DataAgent startup or setup failed. Verify the origin, input, volumes and database; see service logs.",
@@ -570,18 +592,20 @@ configs:
             <header>Yiwen DataAgent<button type="button" id="lang"></button></header>
             <h1 data-t="title"></h1>
             <p data-t="note"></p>
-            <form>
-              <label for="code" data-t="code"></label>
-              <input
-                id="code"
-                name="code"
-                autocomplete="off"
-                maxlength="32"
-                required
-                spellcheck="false"
-              />
-              <small data-t="help"></small>
-              <code>docker compose exec dataagent cat /run/yiwen/setup-code</code>
+            <form method="post" action="/setup">
+              <div id="manual">
+                <label for="code" data-t="code"></label>
+                <input
+                  id="code"
+                  name="code"
+                  autocomplete="off"
+                  maxlength="32"
+                  required
+                  spellcheck="false"
+                />
+                <small data-t="help"></small>
+                <code>docker compose exec dataagent cat /run/yiwen/setup-code</code>
+              </div>
               <label for="username" data-t="name"></label>
               <input
                 id="username"
@@ -639,7 +663,7 @@ configs:
                 mismatch: "两次密码不一致，请重新输入。",
                 invalid: "请检查邮箱、用户名和密码格式。",
                 denied:
-                  "初始化码或访问地址不正确。请核对安装地址，并重新获取初始化码。",
+                  "初始化链接或初始化码无效。请重新获取链接，或使用上方命令获取当前初始化码。",
                 failed: "未能确认提交结果，请刷新页面检查服务状态。",
                 starting: "正在初始化数据库和服务，完成后将自动打开登录页面。",
                 timeout:
@@ -659,7 +683,7 @@ configs:
                 mismatch: "Passwords do not match.",
                 invalid: "Check the email, username and password requirements.",
                 denied:
-                  "Check the installation URL and retrieve the current setup code.",
+                  "Invalid setup link or code. Request the current link or use the command above to retrieve the setup code.",
                 failed:
                   "Could not confirm setup. Refresh to check the service status.",
                 starting:
@@ -670,7 +694,22 @@ configs:
             };
             const $$ = (id) => document.getElementById(id);
             let language = navigator.language.startsWith("zh") ? "zh" : "en";
+            // Do not put the credential in a request URL, browser storage or form field.
+            let linkCode;
             let notice = "";
+            function useLink(code) {
+              linkCode = code;
+              $$("manual").hidden = Boolean(code);
+              $$("code").disabled = Boolean(code);
+            }
+            function readLink() {
+              const code = location.hash.match(/^#setup=([a-f0-9]{32})$$/)?.[1];
+              if (location.hash) history.replaceState(null, "", location.pathname);
+              useLink(code);
+              notice = "";
+              render();
+            }
+            window.addEventListener("hashchange", readLink);
             function render() {
               document.documentElement.lang = language === "zh" ? "zh-CN" : "en";
               document
@@ -684,7 +723,7 @@ configs:
               language = language === "zh" ? "en" : "zh";
               render();
             };
-            render();
+            readLink();
             document.querySelector("form").onsubmit = async (e) => {
               e.preventDefault();
               const form = e.currentTarget;
@@ -695,12 +734,15 @@ configs:
               }
               $$("submit").disabled = true;
               try {
+                const fields = new FormData(form);
+                if (linkCode) fields.set("code", linkCode);
                 const result = await fetch("/setup", {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify(Object.fromEntries(new FormData(form))),
+                  body: JSON.stringify(Object.fromEntries(fields)),
                 });
                 if (result.status === 202) {
+                  linkCode = undefined;
                   form.reset();
                   form.hidden = true;
                   notice = "starting";
@@ -720,6 +762,10 @@ configs:
                   notice = "timeout";
                   render();
                   return;
+                }
+                if (result.status === 403) {
+                  useLink(undefined);
+                  $$("code").focus();
                 }
                 notice = result.status === 403 ? "denied" : "invalid";
               } catch {

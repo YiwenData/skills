@@ -2,18 +2,19 @@
 # Yiwen DataAgent | new, loopback-only installation. Never upgrade or delete.
 set -eu
 umask 077
-expected='c0f085ee803e8a080d3ffa1a48b342e788acaa5a79d17dee17bd9cd85f966882'
+expected='ef9013a412cf1ccaf6b374a558e2cc7cc498a221e68dde2826f7473137520533'
 project=yiwen-quickstart
 dest=./yiwen-dataagent
 file=
 json=no
+interactive=yes
 fail() { printf '%s\n' "DataAgent: $*" >&2; exit 1; }
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --dir) [ "$#" -ge 2 ] || fail 'Missing directory'; dest=$2; shift 2 ;;
     --compose) [ "$#" -ge 2 ] || fail 'Missing Compose path'; file=$2; shift 2 ;;
     --json) json=yes; shift ;;
-    --non-interactive) shift ;; # already non-interactive
+    --non-interactive) interactive=no; shift ;;
     --help) echo 'Usage: sh install.sh [--dir NEW_DIRECTORY] [--compose LOCAL_FILE] [--non-interactive] [--json]'; exit 0 ;;
     *) fail 'Unknown option; run with --help.' ;;
   esac
@@ -47,7 +48,7 @@ else
   if [ -n "$file" ]; then
     cat < "$file" > "$tmp"
   else
-    curl -fsSL --proto '=https' --max-time 90 --retry 2 https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.1/deploy/compose.yaml -o "$tmp" ||
+    curl -fsSL --proto '=https' --max-time 90 --retry 2 https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.2/deploy/compose.yaml -o "$tmp" ||
       fail 'Could not download Compose. Use --compose with a verified copy from this release.'
   fi
   [ "$(digest "$tmp")" = "$expected" ] || fail 'Compose checksum mismatch. Get install.sh and compose.yaml from the same release.'
@@ -75,8 +76,14 @@ if [ "$json" = yes ]; then
 else
   printf 'Directory: %s\nURL (local): http://localhost:13000/\n' "$PWD"
   case "$status" in
-    *'"needs_admin"'*) echo 'Open the setup page. To get your one-time code privately, run in this directory:'
-      echo 'docker compose exec dataagent cat /run/yiwen/setup-code' ;;
+    *'"needs_admin"'*)
+      if [ "$interactive" = yes ] && [ -t 1 ]; then
+        echo 'Private administrator setup link (do not share):'
+        docker compose --env-file /dev/null -p "$project" -f compose.yaml exec -T dataagent node /start.mjs --setup-link
+      else
+        echo 'Get the private administrator setup link in the deployment directory:'
+        echo 'docker compose exec -T dataagent node /start.mjs --setup-link'
+      fi ;;
     *) echo 'Web ready. Verify sign-in, model and data access separately.' ;;
   esac
 fi

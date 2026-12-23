@@ -81,6 +81,21 @@ try {
     "f|f",
   );
   const code = exec("dataagent", "cat", "/run/yiwen/setup-code");
+  const linkCommand = [
+    "exec",
+    "-T",
+    "dataagent",
+    "node",
+    "/start.mjs",
+    "--setup-link",
+  ];
+  const link = run(linkCommand).stdout.trim();
+  assert.ok(link === origin + "/#setup=" + code);
+  assert.ok(!app("/start.mjs", "--status").includes(code));
+  const preview = await fetch(link);
+  assert.equal(preview.status, 200);
+  assert.ok(!(await preview.text()).includes(code));
+  assert.ok(run(linkCommand).stdout.trim() === link);
   assert.equal(await post("invalid"), 403);
   assert.equal(await post(code, "https://invalid.example"), 403);
   assert.equal(await post(code), 422);
@@ -101,7 +116,13 @@ try {
     "/start.mjs",
     "--admin-stdin",
   ];
-  run(submit, credentials);
+  if (process.env.BROWSER_TEST) {
+    const { createAdmin } = await import("./setup-browser.mjs");
+    await createAdmin(link, JSON.parse(credentials));
+  } else run(submit, credentials);
+  const claimed = run(linkCommand, "", false);
+  assert.notEqual(claimed.status, 0);
+  assert.ok(!claimed.stdout.includes(code));
   await ready();
   assert.notEqual(run(submit, credentials, false).status, 0);
   assert.equal(sql('select username from "user"'), "sample_admin");
@@ -133,6 +154,7 @@ try {
   run(["up", "-d", "--force-recreate"]);
   await ready();
   assert.equal(sql('select username from "user"'), "sample_admin");
+  assert.notEqual(run(linkCommand, "", false).status, 0);
   assert.ok(
     before ===
       exec(

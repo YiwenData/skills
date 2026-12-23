@@ -138,18 +138,20 @@
       <header>Yiwen DataAgent<button type="button" id="lang"></button></header>
       <h1 data-t="title"></h1>
       <p data-t="note"></p>
-      <form>
-        <label for="code" data-t="code"></label>
-        <input
-          id="code"
-          name="code"
-          autocomplete="off"
-          maxlength="32"
-          required
-          spellcheck="false"
-        />
-        <small data-t="help"></small>
-        <code>docker compose exec dataagent cat /run/yiwen/setup-code</code>
+      <form method="post" action="/setup">
+        <div id="manual">
+          <label for="code" data-t="code"></label>
+          <input
+            id="code"
+            name="code"
+            autocomplete="off"
+            maxlength="32"
+            required
+            spellcheck="false"
+          />
+          <small data-t="help"></small>
+          <code>docker compose exec dataagent cat /run/yiwen/setup-code</code>
+        </div>
         <label for="username" data-t="name"></label>
         <input
           id="username"
@@ -207,7 +209,7 @@
           mismatch: "两次密码不一致，请重新输入。",
           invalid: "请检查邮箱、用户名和密码格式。",
           denied:
-            "初始化码或访问地址不正确。请核对安装地址，并重新获取初始化码。",
+            "初始化链接或初始化码无效。请重新获取链接，或使用上方命令获取当前初始化码。",
           failed: "未能确认提交结果，请刷新页面检查服务状态。",
           starting: "正在初始化数据库和服务，完成后将自动打开登录页面。",
           timeout:
@@ -227,7 +229,7 @@
           mismatch: "Passwords do not match.",
           invalid: "Check the email, username and password requirements.",
           denied:
-            "Check the installation URL and retrieve the current setup code.",
+            "Invalid setup link or code. Request the current link or use the command above to retrieve the setup code.",
           failed:
             "Could not confirm setup. Refresh to check the service status.",
           starting:
@@ -238,7 +240,22 @@
       };
       const $ = (id) => document.getElementById(id);
       let language = navigator.language.startsWith("zh") ? "zh" : "en";
+      // Do not put the credential in a request URL, browser storage or form field.
+      let linkCode;
       let notice = "";
+      function useLink(code) {
+        linkCode = code;
+        $("manual").hidden = Boolean(code);
+        $("code").disabled = Boolean(code);
+      }
+      function readLink() {
+        const code = location.hash.match(/^#setup=([a-f0-9]{32})$/)?.[1];
+        if (location.hash) history.replaceState(null, "", location.pathname);
+        useLink(code);
+        notice = "";
+        render();
+      }
+      window.addEventListener("hashchange", readLink);
       function render() {
         document.documentElement.lang = language === "zh" ? "zh-CN" : "en";
         document
@@ -252,7 +269,7 @@
         language = language === "zh" ? "en" : "zh";
         render();
       };
-      render();
+      readLink();
       document.querySelector("form").onsubmit = async (e) => {
         e.preventDefault();
         const form = e.currentTarget;
@@ -263,12 +280,15 @@
         }
         $("submit").disabled = true;
         try {
+          const fields = new FormData(form);
+          if (linkCode) fields.set("code", linkCode);
           const result = await fetch("/setup", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(Object.fromEntries(new FormData(form))),
+            body: JSON.stringify(Object.fromEntries(fields)),
           });
           if (result.status === 202) {
+            linkCode = undefined;
             form.reset();
             form.hidden = true;
             notice = "starting";
@@ -288,6 +308,10 @@
             notice = "timeout";
             render();
             return;
+          }
+          if (result.status === 403) {
+            useLink(undefined);
+            $("code").focus();
           }
           notice = result.status === 403 ? "denied" : "invalid";
         } catch {
