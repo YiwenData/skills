@@ -11,11 +11,12 @@ import { randomBytes } from "node:crypto";
 
 const app = 1000;
 const pg = 999;
+const redis = 999; // UID in the pinned Alpine image, separate from the Postgres volume.
 const storage = "/app/storage";
-const roots = ["/settings", "/pg-auth", "/pg", storage];
+const roots = ["/settings", "/pg-auth", "/redis-auth", "/pg", storage];
 function stop() {
   throw new Error(
-    "Incomplete or mismatched DataAgent volumes. Stop and restore settings, pg-auth, postgres-data and storage together; do not regenerate keys.",
+    "Incomplete or mismatched DataAgent volumes. Stop and restore settings, pg-auth, redis-auth, postgres-data and storage together; do not regenerate keys.",
   );
 }
 function write(file, value, uid) {
@@ -33,6 +34,7 @@ if (roots.every((root) => readdirSync(root).length === 0)) {
   for (const [root, uid] of [
     ["/settings", app],
     ["/pg-auth", pg],
+    ["/redis-auth", redis],
     [storage, app],
     ["/pg", pg],
   ]) {
@@ -44,6 +46,9 @@ if (roots.every((root) => readdirSync(root).length === 0)) {
   write(storage + "/.yiwen-instance", id, app);
   write("/pg-auth/postgres", secret(), pg);
   write("/settings/master", secret(), app);
+  const cachePassword = secret();
+  write("/settings/redis", cachePassword, app);
+  write("/redis-auth/redis.conf", "requirepass " + cachePassword + "\n", redis);
   for (const name of ["db", "analytics"]) {
     const password = secret();
     write("/settings/" + name, password, app);
@@ -57,6 +62,13 @@ if (roots.every((root) => readdirSync(root).length === 0)) {
     stop();
   read("/pg-auth/postgres");
   read("/settings/master");
+  const redisConfig = "/redis-auth/redis.conf";
+  if (
+    !existsSync(redisConfig) ||
+    readFileSync(redisConfig, "utf8") !==
+      "requirepass " + read("/settings/redis") + "\n"
+  )
+    stop();
   if (
     existsSync(storage + "/.yiwen-admin") &&
     !existsSync("/settings/admin.json")

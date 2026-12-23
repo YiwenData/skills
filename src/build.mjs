@@ -33,7 +33,7 @@ writeFileSync(
     "'" + hash + "' | sha256sum",
   ),
 );
-const version = "v0.1.0-preview.3";
+const version = "v0.1.0-preview.4";
 const artifacts = {
   "compose.yaml": "deploy/compose.yaml",
   "compose.yaml.sha256": "deploy/compose.yaml.sha256",

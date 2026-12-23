@@ -2,7 +2,7 @@
 # Yiwen DataAgent | new, loopback-only installation. Never upgrade or delete.
 set -eu
 umask 077
-expected='05ee39cdd907572a52e4b3dfbc03a4c76fa04bfd67b17ebb922df26c284b245d'
+expected='5412c87ff9b6254441b36ec3bf35ac148be80d5f56431e2a487fee2197525420'
 project=yiwen-quickstart
 dest=./yiwen-dataagent
 file=
@@ -48,7 +48,7 @@ else
   if [ -n "$file" ]; then
     cat < "$file" > "$tmp"
   else
-    curl -fsSL --proto '=https' --max-time 90 --retry 2 https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.3/deploy/compose.yaml -o "$tmp" ||
+    curl -fsSL --proto '=https' --max-time 90 --retry 2 https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.4/deploy/compose.yaml -o "$tmp" ||
       fail 'Could not download Compose. Use --compose with a verified copy from this release.'
   fi
   [ "$(digest "$tmp")" = "$expected" ] || fail 'Compose checksum mismatch. Get install.sh and compose.yaml from the same release.'

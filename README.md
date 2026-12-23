@@ -4,7 +4,9 @@
 
 让 AI 助手协助企业 IT 部署一套独立的数据库问答系统。部署后由企业管理员配置统一的对话模型、数据源和权限，业务同事用自己的账号登录。这里发布安装工具，**不包含 DataAgent 产品源码**。
 
-**v0.1.0-preview.3 · 仅用于全新单机试用。** 使用按摘要固定的预览镜像，免费版无需许可证，最多 3 个启用的人员账号（含管理员）。不含大模型服务、API 额度或内置 Embedding。已有实例请勿用此流程升级。
+**v0.1.0-preview.4 · 仅用于全新单机试用。** 使用按摘要固定的预览镜像，免费版无需许可证，最多 3 个启用的人员账号（含管理员）。不含大模型服务、API 额度或内置 Embedding。已有实例请勿用此流程升级。
+
+默认安装 PostgreSQL（含 pgvector）和 Redis，无需另配地址或密码。Redis 只用于语义查询结果缓存，不保存聊天记录，不向宿主机发布端口。缓存上限为 256 MiB，容器内存上限为 384 MiB。Redis 重启后缓存清空，后续查询会重新填充。
 
 ## 安装方式，三选一
 
@@ -28,7 +30,7 @@ npx skills add YiwenData/skills --skill dataagent-deploy
 
 ```sh
 mkdir yiwen-dataagent && cd yiwen-dataagent
-curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.3/deploy/compose.yaml
+curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.4/deploy/compose.yaml
 docker compose up -d
 ```
 
@@ -39,7 +41,7 @@ docker compose up -d
 在装好 Docker 和 Compose 的主机上，先下载并审阅脚本，再执行：
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.3/deploy/install.sh
+curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.4/deploy/install.sh
 sh install.sh
 ```
 
@@ -71,8 +73,8 @@ docker compose exec -T dataagent node /start.mjs --status
 
 - `bootstrap` 正常退出 0 是预期行为。状态 `needs_admin` 表示向导可用，`starting` 表示正在启动，`web_ready` 表示 Web 可用。容器健康不代表模型和业务数据已配置。
 - 初始化完成后可用 `docker compose exec -T dataagent node /app/dist/docker/healthcheck.mjs` 检查 Web、Worker 和 OpenCode。命令成功时无输出。失败时按服务查看日志，分享前先脱敏。
-- 使用 `docker compose stop` 停止，回到原目录用 `docker compose up -d` 恢复。保留 Compose 项目名 `yiwen-quickstart`，停止写入并一致备份 `settings`、`pg-auth`、`postgres-data`、`storage` 四个卷和部署文件。密钥和备份必须受保护。不要删除卷，不要重新生成密钥。卷缺失时停止并成套恢复。
-- 团队访问需另配 HTTPS 反向代理、WebSocket 和流式转发，在部署目录的 `.env` 指定 `DATAAGENT_ORIGIN=https://your-domain.example`（不含路径或尾斜杠）并重建应用容器。请勿直接暴露数据库或初始化端口。
+- 使用 `docker compose stop` 停止，回到原目录用 `docker compose up -d` 恢复。保留 Compose 项目名 `yiwen-quickstart`，停止写入并一致备份 `settings`、`pg-auth`、`redis-auth`、`postgres-data`、`storage` 五个卷和部署文件。`redis-auth` 保存认证配置，不含查询结果。密钥和备份必须受保护。不要删除卷，不要重新生成密钥。卷缺失时停止并成套恢复。
+- 团队访问需另配 HTTPS 反向代理、WebSocket 和流式转发，在部署目录的 `.env` 指定 `DATAAGENT_ORIGIN=https://your-domain.example`（不含路径或尾斜杠）并重建应用容器。请勿直接暴露数据库、Redis 或初始化端口。
 
 ## 维护
 

@@ -17,6 +17,7 @@ services:
     volumes:
       - settings:/settings
       - pg-auth:/pg-auth
+      - redis-auth:/redis-auth
       - postgres-data:/pg
       - storage:/app/storage
     logging: *log
@@ -44,10 +45,33 @@ services:
       retries: 30
     logging: *log
 
+  redis:
+    image: redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    depends_on:
+      bootstrap: {condition: service_completed_successfully}
+    restart: unless-stopped
+    user: redis
+    networks: [cache]
+    mem_limit: 384m
+    # Keep invalidation indexes; evict expiring results first. No RDB or AOF.
+    command: [redis-server, /redis-auth/redis.conf, --save, "", --appendonly, "no", --maxmemory, 256mb, --maxmemory-policy, volatile-lru]
+    volumes:
+      - redis-auth:/redis-auth:ro
+    tmpfs:
+      - /data:size=16m,mode=0700,uid=999
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$(cut -d " " -f2 /redis-auth/redis.conf)" redis-cli ping | grep -qx PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    logging: *log
+
   dataagent:
     image: *app
     depends_on:
       postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    networks: [default, cache]
     restart: unless-stopped
     stop_grace_period: 60s
     ports:
@@ -72,9 +96,14 @@ services:
       retries: 5
     logging: *log
 
+networks:
+  cache:
+    internal: true
+
 volumes:
   settings:
   pg-auth:
+  redis-auth:
   postgres-data:
   storage:
 
@@ -94,11 +123,12 @@ configs:
 
       const app = 1000;
       const pg = 999;
+      const redis = 999; // UID in the pinned Alpine image, separate from the Postgres volume.
       const storage = "/app/storage";
-      const roots = ["/settings", "/pg-auth", "/pg", storage];
+      const roots = ["/settings", "/pg-auth", "/redis-auth", "/pg", storage];
       function stop() {
         throw new Error(
-          "Incomplete or mismatched DataAgent volumes. Stop and restore settings, pg-auth, postgres-data and storage together; do not regenerate keys.",
+          "Incomplete or mismatched DataAgent volumes. Stop and restore settings, pg-auth, redis-auth, postgres-data and storage together; do not regenerate keys.",
         );
       }
       function write(file, value, uid) {
@@ -116,6 +146,7 @@ configs:
         for (const [root, uid] of [
           ["/settings", app],
           ["/pg-auth", pg],
+          ["/redis-auth", redis],
           [storage, app],
           ["/pg", pg],
         ]) {
@@ -127,6 +158,9 @@ configs:
         write(storage + "/.yiwen-instance", id, app);
         write("/pg-auth/postgres", secret(), pg);
         write("/settings/master", secret(), app);
+        const cachePassword = secret();
+        write("/settings/redis", cachePassword, app);
+        write("/redis-auth/redis.conf", "requirepass " + cachePassword + "\n", redis);
         for (const name of ["db", "analytics"]) {
           const password = secret();
           write("/settings/" + name, password, app);
@@ -140,6 +174,13 @@ configs:
           stop();
         read("/pg-auth/postgres");
         read("/settings/master");
+        const redisConfig = "/redis-auth/redis.conf";
+        if (
+          !existsSync(redisConfig) ||
+          readFileSync(redisConfig, "utf8") !==
+            "requirepass " + read("/settings/redis") + "\n"
+        )
+          stop();
         if (
           existsSync(storage + "/.yiwen-admin") &&
           !existsSync("/settings/admin.json")
@@ -353,7 +394,11 @@ configs:
           jobs: { default: "memory" },
           queue: { default: "memory" },
           notification: { channels: { inbox: { type: "in-app" } } },
-          yiask: { requireLlmBinding: true },
+          yiask: {
+            requireLlmBinding: true,
+            redisUrl: "redis://redis:6379/0",
+            redisPassword: read("/settings/redis"),
+          },
         };
         process.env.YIASK_ANALYTICS_PASSWORD = read("/settings/analytics");
         save(configFile, config);

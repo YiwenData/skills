@@ -2,6 +2,7 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -56,6 +57,14 @@ async function ready() {
   }
   throw Error("Application or worker did not become ready");
 }
+function verifyCache() {
+  const probe = readFileSync(new URL("./redis.mjs", import.meta.url), "utf8");
+  const result = run(
+    ["exec", "-T", "dataagent", "node", "--input-type=module", "-"],
+    probe,
+  );
+  console.log(result.stdout.trim());
+}
 const post = async (code, address = origin) =>
   (
     await fetch("http://127.0.0.1:" + port + "/setup", {
@@ -65,7 +74,11 @@ const post = async (code, address = origin) =>
     })
   ).status;
 try {
-  run(["config", "--quiet"]);
+  const compose = JSON.parse(run(["config", "--format", "json"]).stdout);
+  assert.ok(!compose.services.redis.ports?.length);
+  assert.deepEqual(Object.keys(compose.services.redis.networks), ["cache"]);
+  assert.ok(compose.networks.cache.internal);
+  assert.equal(Number(compose.services.redis.mem_limit), 384 * 1024 * 1024);
   run(["up", "-d"]);
   for (let i = 0; i < 20 && state() !== "needs_admin"; i++) await sleep(500);
   assert.equal(state(), "needs_admin");
@@ -80,6 +93,7 @@ try {
     ),
     "f|f",
   );
+  assert.match(exec("redis", "redis-cli", "ping"), /NOAUTH/);
   const code = exec("dataagent", "cat", "/run/yiwen/setup-code");
   const linkCommand = [
     "exec",
@@ -126,8 +140,14 @@ try {
   await ready();
   assert.notEqual(run(submit, credentials, false).status, 0);
   assert.equal(sql('select username from "user"'), "sample_admin");
+  verifyCache();
   const logs = run(["logs", "--no-color"]).stdout;
   assert.ok(!logs.includes(password) && !logs.includes(code));
+  const redisSecret = exec("dataagent", "cat", "/settings/redis");
+  assert.ok(
+    !logs.includes(redisSecret) &&
+      !JSON.stringify(compose).includes(redisSecret),
+  );
   assert.equal(
     exec(
       "dataagent",
@@ -148,6 +168,7 @@ try {
     "dataagent",
     "sha256sum",
     "/settings/master",
+    "/settings/redis",
     "/settings/db",
     "/settings/analytics",
   );
@@ -161,12 +182,36 @@ try {
         "dataagent",
         "sha256sum",
         "/settings/master",
+        "/settings/redis",
         "/settings/db",
         "/settings/analytics",
       ),
   );
+  verifyCache();
   console.log("PASS: container recreation preserved account and keys");
   run(["stop"]);
+  run([
+    "run",
+    "--no-deps",
+    "--rm",
+    "bootstrap",
+    "sh",
+    "-c",
+    "mv /redis-auth/redis.conf /redis-auth/saved && echo invalid > /redis-auth/redis.conf",
+  ]);
+  const mismatch = run(["run", "--no-deps", "--rm", "bootstrap"], "", false);
+  assert.notEqual(mismatch.status, 0);
+  assert.match(mismatch.stderr, /Incomplete or mismatched/);
+  run([
+    "run",
+    "--no-deps",
+    "--rm",
+    "bootstrap",
+    "mv",
+    "/redis-auth/saved",
+    "/redis-auth/redis.conf",
+  ]);
+  console.log("PASS: mismatched Redis credentials stop bootstrap");
   run([
     "run",
     "--no-deps",

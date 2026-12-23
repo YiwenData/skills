@@ -168,7 +168,11 @@ async function start() {
     jobs: { default: "memory" },
     queue: { default: "memory" },
     notification: { channels: { inbox: { type: "in-app" } } },
-    yiask: { requireLlmBinding: true },
+    yiask: {
+      requireLlmBinding: true,
+      redisUrl: "redis://redis:6379/0",
+      redisPassword: read("/settings/redis"),
+    },
   };
   process.env.YIASK_ANALYTICS_PASSWORD = read("/settings/analytics");
   save(configFile, config);

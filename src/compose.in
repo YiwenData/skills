@@ -17,6 +17,7 @@ services:
     volumes:
       - settings:/settings
       - pg-auth:/pg-auth
+      - redis-auth:/redis-auth
       - postgres-data:/pg
       - storage:/app/storage
     logging: *log
@@ -44,10 +45,33 @@ services:
       retries: 30
     logging: *log
 
+  redis:
+    image: redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    depends_on:
+      bootstrap: {condition: service_completed_successfully}
+    restart: unless-stopped
+    user: redis
+    networks: [cache]
+    mem_limit: 384m
+    # Keep invalidation indexes; evict expiring results first. No RDB or AOF.
+    command: [redis-server, /redis-auth/redis.conf, --save, "", --appendonly, "no", --maxmemory, 256mb, --maxmemory-policy, volatile-lru]
+    volumes:
+      - redis-auth:/redis-auth:ro
+    tmpfs:
+      - /data:size=16m,mode=0700,uid=999
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$(cut -d " " -f2 /redis-auth/redis.conf)" redis-cli ping | grep -qx PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    logging: *log
+
   dataagent:
     image: *app
     depends_on:
       postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    networks: [default, cache]
     restart: unless-stopped
     stop_grace_period: 60s
     ports:
@@ -72,9 +96,14 @@ services:
       retries: 5
     logging: *log
 
+networks:
+  cache:
+    internal: true
+
 volumes:
   settings:
   pg-auth:
+  redis-auth:
   postgres-data:
   storage:
 
