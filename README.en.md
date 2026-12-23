@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · [Agent instructions](skills/dataagent-deploy/SKILL.md) · [Docker Compose](deploy/compose.yaml)
 
-Deploy an independent database Q&A service for your team. This repository distributes installation tools, not the application source. **v0.1.0-preview.2 is for new, isolated trials only**; it pins preview images by digest. The free edition supports three enabled people including the administrator without a license key. Model access and inference credits are not included.
+Deploy an independent database Q&A service for your team. This repository distributes installation tools, not the application source. **v0.1.0-preview.3 is for new, isolated trials only**; it pins preview images by digest. The free edition supports three enabled people including the administrator without a license key. Model access and inference credits are not included.
 
 ## Agent-assisted installation
 
@@ -19,7 +19,7 @@ This installs the skill, not the application. Ask your agent to use it on a new,
 Use Linux containers on amd64 or arm64 and Docker Compose with inline configurations (2.23.1+). Check that no existing `yiwen-quickstart` project or volumes exist. In a fresh directory, download and inspect the [Compose file](deploy/compose.yaml), verify its [checksum](deploy/compose.yaml.sha256), then start:
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.2/deploy/compose.yaml
+curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.3/deploy/compose.yaml
 docker compose up -d
 ```
 
@@ -31,7 +31,7 @@ Open the private **Create administrator** link from your agent or interactive in
 docker compose exec -T dataagent node /start.mjs --setup-link
 ```
 
-Enter your username, email and password in the browser. Never share the link or give the agent your password. There is no expiry timer. Opening the link does not consume it; the first accepted submission does. If you refresh before submitting, reopen the link. After an application restart, retrieve the new link. If a client truncates the link, open `http://localhost:13000/` and manually enter the code from `docker compose exec dataagent cat /run/yiwen/setup-code`. Status and JSON output omit the credential.
+Enter your username, email and password in the browser. Never share the link or give the agent your password. There is no expiry timer. Opening the link does not consume it; the first accepted submission does. You can refresh the same tab before submitting without reopening the link. After an application restart, retrieve the new link. If a client truncates the link, open `http://localhost:13000/` and manually enter the code from `docker compose exec dataagent cat /run/yiwen/setup-code`. Status and JSON output omit the credential.
 
 Initial passwords are temporarily staged until Web startup succeeds. Then sign in, configure your enterprise chat model, optionally configure embeddings, connect a scoped read-only database and explicitly assign access to your users.
 

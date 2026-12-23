@@ -4,7 +4,7 @@
 
 让 AI 助手协助企业 IT 部署一套独立的数据库问答系统。部署后由企业管理员配置统一的对话模型、数据源和权限，业务同事用自己的账号登录。这里发布安装工具，**不包含 DataAgent 产品源码**。
 
-**v0.1.0-preview.2 · 仅用于全新单机试用。** 使用按摘要固定的预览镜像，免费版无需许可证，最多 3 个启用的人员账号（含管理员）。不含大模型服务、API 额度或内置 Embedding。已有实例请勿用此流程升级。
+**v0.1.0-preview.3 · 仅用于全新单机试用。** 使用按摘要固定的预览镜像，免费版无需许可证，最多 3 个启用的人员账号（含管理员）。不含大模型服务、API 额度或内置 Embedding。已有实例请勿用此流程升级。
 
 ## 安装方式，三选一
 
@@ -28,7 +28,7 @@ npx skills add YiwenData/skills --skill dataagent-deploy
 
 ```sh
 mkdir yiwen-dataagent && cd yiwen-dataagent
-curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.2/deploy/compose.yaml
+curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.3/deploy/compose.yaml
 docker compose up -d
 ```
 
@@ -39,7 +39,7 @@ docker compose up -d
 在装好 Docker 和 Compose 的主机上，先下载并审阅脚本，再执行：
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.2/deploy/install.sh
+curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.3/deploy/install.sh
 sh install.sh
 ```
 
@@ -48,7 +48,7 @@ sh install.sh
 ## 创建管理员
 
 1. 在私聊里打开 AI 助手发来的「创建管理员账号」链接。交互式安装脚本也会在终端显示链接。远程安装时，先在自己的电脑上运行 `ssh -N -L 13000:127.0.0.1:13000 HOST` 并保持连接，HOST 换成获授权的 SSH 主机。自定义端口时同步调整隧道。
-2. 在浏览器直接设置用户名、工作邮箱和密码，不需要复制初始化码。不要转发链接或把管理员密码发给 AI。链接不按时间过期；预览不会消耗，首次成功提交即失效。提交前如果刷新了页面，请重新打开原链接；若应用容器重启，请重新获取链接。
+2. 在浏览器直接设置用户名、工作邮箱和密码，不需要复制初始化码。不要转发链接或把管理员密码发给 AI。链接不按时间过期；预览不会消耗，首次成功提交即失效。提交前在原标签页刷新后仍可直接填写，无需重新打开链接。若应用容器重启，请重新获取链接。
 3. 等待启动后登录。初始化凭据只在首次创建账号时使用，Web 就绪后清除暂存的初始密码。已初始化的实例不会再次开放设置向导。
 4. 在 Welcome 配置企业自己的对话模型，按需在后台配置向量模型；接入业务数据库时优先使用限定范围的只读账号。给指定同事分配角色和资源，使用普通账号分别验证允许和禁止的查询。
 

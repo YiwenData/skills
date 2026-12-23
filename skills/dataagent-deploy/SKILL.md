@@ -23,8 +23,8 @@ set -e
 umask 077
 mkdir yiwen-dataagent
 cd yiwen-dataagent
-curl -fSL --proto '=https' https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.2/deploy/compose.yaml -o compose.yaml
-printf '%s  compose.yaml\n' 'ef9013a412cf1ccaf6b374a558e2cc7cc498a221e68dde2826f7473137520533' | sha256sum -c -
+curl -fSL --proto '=https' https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.3/deploy/compose.yaml -o compose.yaml
+printf '%s  compose.yaml\n' '05ee39cdd907572a52e4b3dfbc03a4c76fa04bfd67b17ebb922df26c284b245d' | sha256sum -c -
 docker compose config --quiet
 docker compose up -d
 ```
@@ -51,7 +51,7 @@ For `needs_admin`, the setup page, **not the business app**, is ready. For this 
    docker compose exec -T dataagent node /start.mjs --setup-link
    ```
 
-3. The operator clicks and sets their username, work email and password in the browser. There is no timer. Previewing the link does not consume it. The first accepted submission invalidates it; a restart before setup rotates it. If the user refreshes before submitting, reopen the original link. In a shared or uncertain channel, **do not fetch or post the link**: give the command for the operator's private terminal instead.
+3. The operator clicks and sets their username, work email and password in the browser. There is no timer. Previewing the link does not consume it. The first accepted submission invalidates it; a restart before setup rotates it. Refreshing the same tab before submission keeps setup active (on preview.2, reopen the original link instead). In a shared or uncertain channel, **do not fetch or post the link**: give the command for the operator's private terminal instead.
 
 For older projects (preview.1), do not run the new flag. Direct the operator to open the local URL and privately read the code using `docker compose exec dataagent cat /run/yiwen/setup-code`.
 

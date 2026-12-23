@@ -240,17 +240,22 @@
       };
       const $ = (id) => document.getElementById(id);
       let language = navigator.language.startsWith("zh") ? "zh" : "en";
-      // Do not put the credential in a request URL, browser storage or form field.
-      let linkCode;
+      // Keep only the setup code on this history entry so reload works without
+      // leaving it in the address bar or sharing it across the whole origin.
       let notice = "";
       function useLink(code) {
-        linkCode = code;
+        history.replaceState(
+          code ? { setupCode: code } : null,
+          "",
+          location.pathname,
+        );
         $("manual").hidden = Boolean(code);
         $("code").disabled = Boolean(code);
       }
       function readLink() {
-        const code = location.hash.match(/^#setup=([a-f0-9]{32})$/)?.[1];
-        if (location.hash) history.replaceState(null, "", location.pathname);
+        const code = location.hash
+          ? location.hash.match(/^#setup=([a-f0-9]{32})$/)?.[1]
+          : history.state?.setupCode;
         useLink(code);
         notice = "";
         render();
@@ -281,6 +286,7 @@
         $("submit").disabled = true;
         try {
           const fields = new FormData(form);
+          const linkCode = history.state?.setupCode;
           if (linkCode) fields.set("code", linkCode);
           const result = await fetch("/setup", {
             method: "POST",
@@ -288,7 +294,7 @@
             body: JSON.stringify(Object.fromEntries(fields)),
           });
           if (result.status === 202) {
-            linkCode = undefined;
+            useLink(undefined);
             form.reset();
             form.hidden = true;
             notice = "starting";

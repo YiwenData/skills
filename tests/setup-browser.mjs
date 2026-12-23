@@ -12,11 +12,12 @@ export async function createAdmin(link, admin) {
       [1440, "en-US"],
       [390, "zh-CN"],
     ]) {
-      const page = await browser.newPage({
+      const context = await browser.newContext({
         viewport: { width, height: 900 },
         locale,
         hasTouch: width === 390,
       });
+      const page = await context.newPage();
       const requests = [];
       page.on("request", (req) => requests.push(req.url()));
       await page.goto(origin);
@@ -26,7 +27,14 @@ export async function createAdmin(link, admin) {
       await page.goto(link);
       await page.locator("#code").waitFor({ state: "hidden", timeout: 4000 });
       assert.ok(page.url() === origin + "/");
+      await page.reload();
+      assert.ok(page.url() === origin + "/");
+      assert.ok(await page.locator("#code").isHidden());
       assert.ok(await page.locator("#code").isDisabled());
+      const other = await context.newPage();
+      await other.goto(origin);
+      assert.ok(await other.locator("#code").isVisible());
+      await other.close();
       assert.ok(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
@@ -39,7 +47,7 @@ export async function createAdmin(link, admin) {
         await page.goto(origin + "/#setup=" + "0".repeat(32));
         await page.waitForFunction(() => !location.hash);
       } else {
-        await page.close();
+        await context.close();
         // Also exercise a fresh navigation, not only hash changes on the same page.
         break;
       }
@@ -47,8 +55,10 @@ export async function createAdmin(link, admin) {
       await page.locator("#submit").click();
       await page.locator("#code").waitFor({ state: "visible", timeout: 4000 });
       assert.ok(await page.locator("#notice.error").isVisible());
+      await page.reload();
+      assert.ok(await page.locator("#code").isVisible());
       assert.ok(requests.every((url) => !url.includes(code)));
-      await page.close();
+      await context.close();
     }
     const page = await browser.newPage({
       viewport: { width: 390, height: 900 },
@@ -58,6 +68,8 @@ export async function createAdmin(link, admin) {
     const urls = [];
     page.on("request", (req) => urls.push(req.url()));
     await page.goto(link);
+    await page.reload();
+    await page.reload();
     assert.ok(page.url() === origin + "/");
     assert.ok(!(await page.locator("#code").isVisible()));
     await fill(page, admin);
@@ -69,9 +81,10 @@ export async function createAdmin(link, admin) {
     await page
       .locator("form[hidden]")
       .waitFor({ state: "attached", timeout: 5000 });
+    assert.ok(await page.evaluate(() => history.state === null));
     assert.ok(urls.every((url) => !url.includes(code)));
     console.log(
-      "PASS: browser link handoff, fragment cleanup, invalid link fallback, password retry and mobile submission",
+      "PASS: browser reload, tab isolation, fragment cleanup, invalid link fallback, password retry and mobile submission",
     );
   } finally {
     await browser.close();
