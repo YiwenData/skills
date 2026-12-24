@@ -2,7 +2,7 @@
 # DataAgent | new, loopback-only installation. Never upgrade or delete.
 set -eu
 umask 077
-expected='528cdede450d89db720fa2d5ee87e4ed5903a7b5338e07f9ea4de54bcbba2b30'
+expected='1bca34034eeb4b12e541f8684f3cc569cca5ec87ce065f1dc1af83db13f0c19b'
 project=yiwen-quickstart
 dest=./yiwen-dataagent
 file=

@@ -9,6 +9,7 @@ assert.doesNotMatch(
   compose,
   /setup-link|setup-code|setup-embedding|setup-server|setup\.html|admin\.json|initialAdmin|needs_admin/,
 );
+assert.ok(compose.includes('client: { app: { title: "亿问DataAgent" } }'));
 assert.match(compose, /EMBEDDING_BASE_URL: http:\/\/embedding:8080\/v1/);
 assert.match(compose, /EMBEDDING_MODEL: bge-small-zh-v1\.5/);
 assert.match(compose, /EMBEDDING_DIMENSIONS: "512"/);

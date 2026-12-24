@@ -9,7 +9,7 @@ async function start() {
     throw new Error("Mismatched DataAgent storage.");
   const config = {
     i18n: { defaultLocale: "zh-CN" },
-    client: { app: { title: "DataAgent" } },
+    client: { app: { title: "亿问DataAgent" } },
     secrets: { keys: [{ version: 1, key: read("/settings/master") }] },
     auth: {
       emailAndPassword: {

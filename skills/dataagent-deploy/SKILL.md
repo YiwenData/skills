@@ -33,7 +33,7 @@ The above public installation uses **preview.4** (Redis, no bundled Embedding). 
 
 ```sh
 curl -fSL --proto '=https' https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.5/deploy/compose.yaml -o compose.yaml
-printf '%s  compose.yaml\n' '528cdede450d89db720fa2d5ee87e4ed5903a7b5338e07f9ea4de54bcbba2b30' | sha256sum -c -
+printf '%s  compose.yaml\n' '1bca34034eeb4b12e541f8684f3cc569cca5ec87ce065f1dc1af83db13f0c19b' | sha256sum -c -
 ```
 
 Use `shasum -a 256 -c -` instead on macOS. Stop on checksum mismatch; obtain this Skill and Compose from the same reviewed release. Do not bypass TLS or retry with an unverified file. If GitHub is unavailable on the host, transfer the verified file from a trusted workstation. No Node installation on the host is needed.
