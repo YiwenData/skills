@@ -103,6 +103,7 @@ services:
       - /run/yiwen:uid=1000,gid=1000,mode=0700
     configs:
       - start.mjs
+      - setup-server.mjs
       - setup.html
       - source: setup-embedding.mjs
         target: /app/dist/setup-embedding.mjs

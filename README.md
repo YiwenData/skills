@@ -1,14 +1,14 @@
 # Yiwen DataAgent · 亿问部署技能
 
-[English](README.en.md) · [部署 Skill](skills/dataagent-deploy/SKILL.md) · [单文件 Compose](deploy/compose.yaml) · [安装脚本](deploy/install.sh)
+[English](README.en.md) · [部署 Skill](skills/dataagent-deploy/SKILL.md) · [单文件 Compose](https://github.com/YiwenData/skills/blob/v0.1.0-preview.4/deploy/compose.yaml) · [安装脚本](https://github.com/YiwenData/skills/blob/v0.1.0-preview.4/deploy/install.sh)
 
 让 AI 助手协助企业 IT 部署一套独立的数据库问答系统。部署后由企业管理员配置统一的对话模型、数据源和权限，业务同事用自己的账号登录。这里发布安装工具，**不包含 DataAgent 产品源码**。
 
-**v0.1.0-preview.5 · 仅用于全新单机试用。** 使用按摘要固定的预览镜像，免费版无需许可证，最多 3 个启用的人员账号（含管理员）。**自带本地 Embedding。** 企业只需准备对话大模型服务及其调用额度。已有实例请勿用此流程升级。
+**v0.1.0-preview.4 · 仅用于全新单机试用。** 使用按摘要固定的预览镜像，免费版无需许可证，最多 3 个启用的人员账号（含管理员）。企业需准备对话模型和调用额度，使用业务概念检索还需配置 Embedding。已有实例请勿用此流程升级。
 
 默认安装 PostgreSQL（含 pgvector）和 Redis，无需另配地址或密码。Redis 只用于语义查询结果缓存，不保存聊天记录，不向宿主机发布端口。缓存上限为 256 MiB，容器内存上限为 384 MiB。Redis 重启后缓存清空，后续查询会重新填充。
 
-首次创建管理员时，亿问会自动启用 **Yiwen Local Embedding**（BGE-small-zh-v1.5，512 维），用于业务概念检索。模型随镜像提供，在服务器 CPU 上运行，不用 GPU、外部向量 API 或密钥。推理服务不开放宿主机端口，最多使用 1 核、512 MiB 内存。此模型不负责生成聊天回答。
+**候选版 preview.5 尚未发布，以下安装命令仍使用 preview.4。** 候选版首次创建管理员时会自动启用 **Yiwen Local Embedding**（BGE-small-zh-v1.5，512 维），用于业务概念检索。模型随镜像提供，在服务器 CPU 上运行，不用 GPU、外部向量 API 或密钥。推理服务不开放宿主机端口，最多使用 1 核、512 MiB 内存。此模型不负责生成聊天回答。
 
 ## 安装方式，三选一
 
@@ -32,18 +32,18 @@ npx skills add YiwenData/skills --skill dataagent-deploy
 
 ```sh
 mkdir yiwen-dataagent && cd yiwen-dataagent
-curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.5/deploy/compose.yaml
+curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.4/deploy/compose.yaml
 docker compose up -d
 ```
 
-不需要手写配置、准备 PostgreSQL 或挂载宿主机身份文件。可用[校验文件](deploy/compose.yaml.sha256)核对下载内容。端口冲突时，在第一次启动前为该目录创建只含 `DATAAGENT_PORT=13001` 的 `.env`，之后保留它。不要混用其他项目的环境变量。
+不需要手写配置、准备 PostgreSQL 或挂载宿主机身份文件。可用[校验文件](https://github.com/YiwenData/skills/blob/v0.1.0-preview.4/deploy/compose.yaml.sha256)核对下载内容。端口冲突时，在第一次启动前为该目录创建只含 `DATAAGENT_PORT=13001` 的 `.env`，之后保留它。不要混用其他项目的环境变量。
 
 ### C. 使用安装脚本
 
 在装好 Docker 和 Compose 的主机上，先下载并审阅脚本，再执行：
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.5/deploy/install.sh
+curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.4/deploy/install.sh
 sh install.sh
 ```
 
@@ -54,7 +54,7 @@ sh install.sh
 1. 在私聊里打开 AI 助手发来的「创建管理员账号」链接。交互式安装脚本也会在终端显示链接。远程安装时，先在自己的电脑上运行 `ssh -N -L 13000:127.0.0.1:13000 HOST` 并保持连接，HOST 换成获授权的 SSH 主机。自定义端口时同步调整隧道。
 2. 在浏览器直接设置用户名、工作邮箱和密码，不需要复制初始化码。不要转发链接或把管理员密码发给 AI。链接不按时间过期；预览不会消耗，首次成功提交即失效。提交前在原标签页刷新后仍可直接填写，无需重新打开链接。若应用容器重启，请重新获取链接。
 3. 等待启动后登录。初始化凭据只在首次创建账号时使用，初始化成功后清除暂存的初始密码。已初始化的实例不会再次开放设置向导。
-4. 在 Welcome 配置企业自己的对话模型，如需更换向量模型，可通过 Chat 切换到企业服务；接入业务数据库时优先使用限定范围的只读账号。给指定同事分配角色和资源，使用普通账号分别验证允许和禁止的查询。
+4. 在 Welcome 配置企业自己的对话模型，按需通过 Chat 配置向量模型；接入业务数据库时优先使用限定范围的只读账号。给指定同事分配角色和资源，使用普通账号分别验证允许和禁止的查询。
 
 使用单文件 Compose、非交互脚本或需要重新获取链接时，在服务器部署目录的私密终端执行：
 
@@ -79,5 +79,7 @@ docker compose exec -T dataagent node /start.mjs --status
 - 团队访问需另配 HTTPS 反向代理、WebSocket 和流式转发，在部署目录的 `.env` 指定 `DATAAGENT_ORIGIN=https://your-domain.example`（不含路径或尾斜杠）并重建应用容器。请勿直接暴露数据库、Redis 或初始化端口。
 
 ## 维护
+
+首次管理员页面与服务由 DataAgent 的 `scripts/docker/setup/` 维护。构建候选版需要相邻的 `../dataagent3` 源码仓库（或设置 `DATAAGENT_ROOT`）。新镜像优先加载内置实现；兼容旧镜像的 Compose 内嵌文件也由同一份源码生成，安装时无需源码。发布镜像和标签并完成验证后，再切换 Skill 和使用手册的默认版本。
 
 本地推理镜像的构建、模型来源和许可见[维护说明](embedding/README.md)。修改 `src/` 后运行 `node src/build.mjs` 生成 Compose 并刷新脚本与 Skill 中的校验值。运行 `node tests/smoke.mjs` 在随机隔离的 Compose 项目中做真实启动、重建和缺失密钥测试，测试结束只清除该项目。发布新预览版时同步更新下载地址、镜像摘要与版本标签。

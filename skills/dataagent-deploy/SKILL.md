@@ -23,10 +23,17 @@ set -e
 umask 077
 mkdir yiwen-dataagent
 cd yiwen-dataagent
-curl -fSL --proto '=https' https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.5/deploy/compose.yaml -o compose.yaml
-printf '%s  compose.yaml\n' 'b229e98168faae62de09d27b31952fac42bc56bc711ddcad53a6e5586461ba16' | sha256sum -c -
+curl -fSL --proto '=https' https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.4/deploy/compose.yaml -o compose.yaml
+printf '%s  compose.yaml\n' '5412c87ff9b6254441b36ec3bf35ac148be80d5f56431e2a487fee2197525420' | sha256sum -c -
 docker compose config --quiet
 docker compose up -d
+```
+
+The above public installation uses **preview.4** (Redis, no bundled Embedding). The following **preview.5** candidate is for maintainers only, not the default. Only after the tag and both image pins have been published and verified, and with explicit approval for preview.5, substitute these two lines for the download and checksum above. Never mix versions.
+
+```sh
+curl -fSL --proto '=https' https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.5/deploy/compose.yaml -o compose.yaml
+printf '%s  compose.yaml\n' '25341220d381ee3b7498457a348d98d0ce9bfe24d83315061ca1e977907967ae' | sha256sum -c -
 ```
 
 Use `shasum -a 256 -c -` instead on macOS. Stop on checksum mismatch; obtain this Skill and Compose from the same reviewed release. Do not bypass TLS or retry with an unverified file. If GitHub is unavailable on the host, transfer the verified file from a trusted workstation. No Node installation on the host is needed.

@@ -2,12 +2,22 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 process.chdir(fileURLToPath(new URL("..", import.meta.url)));
-const read = (name) => readFileSync("src/" + name, "utf8");
+// These are the only two redistributable setup assets. No checkout or
+// download of the application is needed on the target host.
+const setup =
+  (process.env.DATAAGENT_ROOT || "../dataagent3") + "/scripts/docker/setup/";
+const read = (name) => {
+  if (name === "setup-server.mjs")
+    return readFileSync(setup + "server.mjs", "utf8");
+  if (name === "setup.html") return readFileSync(setup + name, "utf8");
+  return readFileSync("src/" + name, "utf8");
+};
 let compose = read("compose.in");
 for (const file of [
   "bootstrap.mjs",
   "init.sh",
   "start.mjs",
+  "setup-server.mjs",
   "setup.html",
   "setup-embedding.mjs",
 ]) {
@@ -31,15 +41,22 @@ writeFileSync(
     "expected='" + hash + "'",
   ),
 );
+const version = "v0.1.0-preview.5";
 const skill = "skills/dataagent-deploy/SKILL.md";
+// Only refresh the matching candidate, never the current public pin.
+const instructions = readFileSync(skill, "utf8");
+const start = instructions.indexOf("/" + version + "/deploy/compose.yaml");
+if (start < 0) throw Error("Missing candidate instructions for " + version);
 writeFileSync(
   skill,
-  readFileSync(skill, "utf8").replace(
-    /'(?:COMPOSE_HASH|[0-9a-f]{64})' \| sha256sum/,
-    "'" + hash + "' | sha256sum",
-  ),
+  instructions.slice(0, start) +
+    instructions
+      .slice(start)
+      .replace(
+        /'(?:COMPOSE_HASH|[0-9a-f]{64})' \| sha256sum/,
+        "'" + hash + "' | sha256sum",
+      ),
 );
-const version = "v0.1.0-preview.5";
 const artifacts = {
   "compose.yaml": "deploy/compose.yaml",
   "compose.yaml.sha256": "deploy/compose.yaml.sha256",

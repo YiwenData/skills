@@ -103,6 +103,7 @@ services:
       - /run/yiwen:uid=1000,gid=1000,mode=0700
     configs:
       - start.mjs
+      - setup-server.mjs
       - setup.html
       - source: setup-embedding.mjs
         target: /app/dist/setup-embedding.mjs
@@ -247,7 +248,6 @@ configs:
     content: |
       // Single-instance installer. Only the application's normal initialAdmin seed creates users.
       import { execFileSync } from "node:child_process";
-      import { createServer } from "node:http";
       import { randomBytes } from "node:crypto";
       import {
         existsSync,
@@ -273,110 +273,34 @@ configs:
         renameSync(file + ".tmp", file);
       }
 
-      async function setup() {
-        const code = randomBytes(16).toString("hex");
-        const page = read("/setup.html");
-        let done = false;
-        const server = createServer(
-          { requestTimeout: 15000, headersTimeout: 10000 },
-          async (req, res) => {
-            res.setHeader("Cache-Control", "no-store");
-            res.setHeader("X-Content-Type-Options", "nosniff");
-            res.setHeader("Referrer-Policy", "no-referrer");
-            res.setHeader(
-              "Content-Security-Policy",
-              "default-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'",
-            );
-            const end = (status, text = "") => {
-              res.writeHead(status);
-              res.end(text);
-            };
-            if (req.method === "GET" && req.url === "/setup/status")
-              return end(200, "needs_admin");
-            if (req.method === "GET" && req.url === "/") {
-              res.setHeader("Content-Type", "text/html; charset=utf-8");
-              return end(200, page);
-            }
-            if (req.method !== "POST" || req.url !== "/setup") return end(404);
-            if (
-              req.headers.origin !== origin.origin ||
-              req.headers["content-type"] !== "application/json"
-            )
-              return end(403);
-            if (
-              !Number(req.headers["content-length"]) ||
-              Number(req.headers["content-length"]) > 4096
-            )
-              return end(413);
-            let input;
-            try {
-              let body = "";
-              req.setEncoding("utf8");
-              for await (const chunk of req) body += chunk;
-              input = JSON.parse(body);
-            } catch {
-              return end(400);
-            }
-            if (done || input?.code !== code) return end(403);
-            const { username, email, password } = input;
-            if (
-              typeof username !== "string" ||
-              !/^[a-zA-Z0-9_.]{3,30}$$/.test(username) ||
-              typeof email !== "string" ||
-              email.length > 254 ||
-              !/^(?!\.)(?!.*\.\.)[a-zA-Z0-9_'+.%-]*[a-zA-Z0-9_+%-]@([a-zA-Z0-9][a-zA-Z0-9-]*\.)+[a-zA-Z]{2,}$$/.test(
-                email,
-              ) ||
-              typeof password !== "string" ||
-              password.trim().length < 12 ||
-              password.length > 128
-            )
-              return end(422);
-            // Synchronous, exclusive claim before another request can run.
-            done = true;
-            save(adminFile, {
-              username: username.toLowerCase(),
-              email: email.toLowerCase(),
-              password,
-            });
-            unlinkSync(codeFile);
-            res.setHeader("Connection", "close");
-            end(202);
-            server.close();
-          },
-        );
-        await new Promise((resolve, reject) => {
-          server.once("error", reject);
-          server.once("close", resolve);
-          server.listen(13000, "0.0.0.0", () => {
-            writeFileSync(codeFile, code + "\n", { mode: 0o600 });
-            console.log(
-              "Administrator setup pending. Get the private link: docker compose exec -T dataagent node /start.mjs --setup-link",
-            );
-          });
-        });
-      }
-
+      // New images own the installer. The pinned legacy image gets the exact
+      // same module and HTML from Compose configs, never a second implementation.
       async function start() {
-        if (
-          origin.origin !== process.env.APP_PUBLIC_ORIGIN ||
-          (origin.protocol !== "https:" &&
-            !(
-              origin.protocol === "http:" &&
-              ["localhost", "127.0.0.1"].includes(origin.hostname)
-            ))
-        ) {
-          throw new Error(
-            "DATAAGENT_ORIGIN must be an HTTPS origin or local HTTP origin without a trailing slash.",
-          );
-        }
+        const builtin = "/app/dist/docker/setup/server.mjs";
+        const { openSetup, publicOrigin } = await import(
+          existsSync(builtin) ? builtin : "/setup-server.mjs"
+        );
+        publicOrigin(process.env.APP_PUBLIC_ORIGIN);
         if (read("/settings/instance") !== read("/app/storage/.yiwen-instance"))
           throw new Error("Mismatched DataAgent storage.");
         const initialized = "/app/storage/.yiwen-admin";
         if (!existsSync(adminFile)) {
           if (existsSync(initialized))
             throw new Error("Restore the original administrator settings volume.");
-          await setup();
+          await openSetup({
+            quickstart: true,
+            publicUrl: origin.origin,
+            onLink({ code }) {
+              writeFileSync(codeFile, code + "\n", { mode: 0o600 });
+              console.log(
+                "Administrator setup pending. Get the private link: docker compose exec -T dataagent node /start.mjs --setup-link",
+              );
+            },
+            onClaim(admin) {
+              save(adminFile, admin);
+              unlinkSync(codeFile);
+            },
+          });
         }
         if (!existsSync(initialized))
           writeFileSync(initialized, "claimed", { flag: "wx", mode: 0o600 });
@@ -517,6 +441,177 @@ configs:
         );
         process.exitCode = 1;
       }
+  setup-server.mjs:
+    content: |
+      // Shared by dev, the image and the legacy single-file Compose installer.
+      // Standalone Node only: no application runtime or database is started here.
+      import { createServer } from 'node:http';
+      import { randomBytes } from 'node:crypto';
+      import { readFileSync } from 'node:fs';
+
+      export function publicOrigin(value) {
+        const url = new URL(value);
+        if (
+          url.origin !== value ||
+          !(
+            url.protocol === 'https:' ||
+            (url.protocol === 'http:' &&
+              ['localhost', '127.0.0.1'].includes(url.hostname))
+          )
+        ) {
+          throw Error(
+            'Use an HTTPS origin or a loopback HTTP origin without a path or trailing slash.',
+          );
+        }
+        return url.origin;
+      }
+
+      export async function openSetup({
+        dev = false,
+        quickstart = false,
+        port = 13000,
+        base = '/',
+        publicUrl,
+        onLink,
+        onClaim,
+      }) {
+        if (
+          !/^\/(?:[a-zA-Z0-9_.~-]+\/)*$$/u.test(base) ||
+          new URL(base, 'http://localhost').pathname !== base
+        )
+          throw Error('Invalid setup base path. Check APP_BASE_PATH.');
+        let origin = dev ? '' : publicOrigin(publicUrl);
+        const code = randomBytes(16).toString('hex');
+        const page = readFileSync(new URL('./setup.html', import.meta.url), 'utf8')
+          .replace(
+            'data-mode="docker"',
+            dev ? 'data-mode="dev"' : 'data-mode="docker"',
+          )
+          .replace(
+            'docker compose exec dataagent cat /run/yiwen/setup-code',
+            quickstart
+              ? 'docker compose exec dataagent cat /run/yiwen/setup-code'
+              : 'docker compose exec dataagent node /app/dist/docker/entrypoint.mjs --setup-link | cut -d= -f2',
+          );
+        const claim = Promise.withResolvers();
+        let done = false;
+        let destination;
+        function close() {
+          server.close();
+          server.closeAllConnections();
+        }
+        const server = createServer(
+          { requestTimeout: 15000, headersTimeout: 10000 },
+          async (req, res) => {
+            res.setHeader('Cache-Control', 'no-store');
+            res.setHeader('X-Content-Type-Options', 'nosniff');
+            res.setHeader('Referrer-Policy', 'no-referrer');
+            res.setHeader(
+              'Content-Security-Policy',
+              "default-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'",
+            );
+            const end = (status, text = '') => {
+              res.writeHead(status);
+              res.end(text);
+            };
+            if (req.method === 'GET' && req.url === base + 'setup/status') {
+              if (!done) return end(200, 'needs_admin');
+              if (!destination) return end(202, 'starting');
+              res.setHeader('Content-Type', 'application/json');
+              res.once('finish', close);
+              return end(200, JSON.stringify({ url: destination }));
+            }
+            if (req.method === 'GET' && req.url === base) {
+              res.setHeader('Content-Type', 'text/html; charset=utf-8');
+              return end(200, page);
+            }
+            if (req.method !== 'POST' || req.url !== base + 'setup') return end(404);
+            if (
+              req.headers.origin !== origin ||
+              req.headers['content-type'] !== 'application/json'
+            )
+              return end(403);
+            if (
+              !Number(req.headers['content-length']) ||
+              Number(req.headers['content-length']) > 4096
+            )
+              return end(413);
+            let input;
+            try {
+              let body = '';
+              req.setEncoding('utf8');
+              for await (const chunk of req) body += chunk;
+              input = JSON.parse(body);
+            } catch {
+              return end(400);
+            }
+            if (done || input?.code !== code) return end(403);
+            const { username, email, password } = input;
+            if (
+              typeof username !== 'string' ||
+              !/^[a-zA-Z0-9_.]{3,30}$$/.test(username) ||
+              typeof email !== 'string' ||
+              email.length > 254 ||
+              !/^(?!\.)(?!.*\.\.)[a-zA-Z0-9_'+.%-]*[a-zA-Z0-9_+%-]@([a-zA-Z0-9][a-zA-Z0-9-]*\.)+[a-zA-Z]{2,}$$/.test(
+                email,
+              ) ||
+              typeof password !== 'string' ||
+              password.trim().length < 12 ||
+              password.length > 128 ||
+              password.includes('\0')
+            )
+              return end(422);
+            // Synchronous, exclusive claim before another request can run.
+            done = true;
+            const admin = {
+              username: username.toLowerCase(),
+              email: email.toLowerCase(),
+              password,
+            };
+            try {
+              onClaim?.(admin);
+            } catch (error) {
+              end(500);
+              claim.reject(error);
+              return;
+            }
+            res.setHeader('Connection', 'close');
+            end(202);
+            if (dev) claim.resolve(admin);
+            else server.close(() => claim.resolve(admin));
+          },
+        );
+        await new Promise((resolve, reject) => {
+          server.once('error', reject);
+          server.listen(dev ? 0 : port, dev ? '127.0.0.1' : '0.0.0.0', resolve);
+        });
+        if (dev) origin = 'http://127.0.0.1:' + server.address().port;
+        try {
+          onLink({ code, link: origin + base + '#setup=' + code });
+          const admin = await claim.promise;
+          return {
+            admin,
+            close,
+            // Dev's actual URL and base path are known only after the CLI has started.
+            ready(url) {
+              if (destination || !dev) return;
+              const target = new URL(url);
+              if (
+                target.protocol !== 'http:' ||
+                !['localhost', '127.0.0.1', '[::1]'].includes(target.hostname)
+              ) {
+                close();
+                return;
+              }
+              destination = target.href;
+              setTimeout(close, 60000).unref();
+            },
+          };
+        } catch (error) {
+          close();
+          throw error;
+        }
+      }
   setup.html:
     content: |
       <!doctype html>
@@ -654,12 +749,12 @@ configs:
             }
           </style>
         </head>
-        <body>
+        <body data-mode="docker">
           <main>
             <header>Yiwen DataAgent<button type="button" id="lang"></button></header>
             <h1 data-t="title"></h1>
             <p data-t="note"></p>
-            <form method="post" action="/setup">
+            <form method="post" action="./setup">
               <div id="manual">
                 <label for="code" data-t="code"></label>
                 <input
@@ -715,136 +810,152 @@ configs:
             <div id="notice" role="status" aria-live="polite"></div>
           </main>
           <script>
+            const dev = document.body.dataset.mode === 'dev';
             const messages = {
               zh: {
-                lang: "English",
-                title: "创建管理员账号",
-                note: "仅首次安装需要。登录后再连接企业大模型和数据源。",
-                code: "一次性初始化码",
-                help: "在服务器部署目录运行以下命令，复制结果到上方。请勿分享。",
-                name: "用户名（3–30 位英文、数字、下划线或点）",
-                email: "工作邮箱",
-                password: "密码（至少 12 位）",
-                confirm: "确认密码",
-                submit: "创建管理员并启动",
-                mismatch: "两次密码不一致，请重新输入。",
-                invalid: "请检查邮箱、用户名和密码格式。",
-                denied:
-                  "初始化链接或初始化码无效。请重新获取链接，或使用上方命令获取当前初始化码。",
-                failed: "未能确认提交结果，请刷新页面检查服务状态。",
-                starting: "正在初始化数据库和服务，完成后将自动打开登录页面。",
-                timeout:
-                  "应用尚未就绪。请在服务器检查 docker compose ps 和服务日志。",
+                lang: 'English',
+                title: '创建管理员账号',
+                note: '仅首次安装需要。登录后再连接企业大模型和数据源。',
+                code: '一次性初始化码',
+                help: dev
+                  ? '请重新打开开发终端提供的私密链接，或粘贴链接中 #setup= 后的初始化码。'
+                  : '在服务器部署目录运行以下命令，复制结果到上方。请勿分享。',
+                name: '用户名（3–30 位英文、数字、下划线或点）',
+                email: '工作邮箱',
+                password: '密码（至少 12 位）',
+                confirm: '确认密码',
+                submit: '创建管理员并启动',
+                mismatch: '两次密码不一致，请重新输入。',
+                invalid: '请检查邮箱、用户名和密码格式。',
+                denied: '初始化链接或初始化码无效。请重新获取当前链接。',
+                failed: '未能确认提交结果，请刷新页面检查服务状态。',
+                starting:
+                  '正在初始化，请检查启动终端是否需要确认。完成后将自动打开登录页面。',
+                timeout: '应用尚未就绪，请查看启动终端或服务日志。',
               },
               en: {
-                lang: "中文",
-                title: "Create an administrator",
-                note: "One-time setup. Connect your company model and data sources after sign-in.",
-                code: "One-time setup code",
-                help: "Run this in the deployment directory on the server. Paste the result above. Keep it private.",
-                name: "Username (3–30 letters, digits, _ or .)",
-                email: "Work email",
-                password: "Password (12 characters minimum)",
-                confirm: "Confirm password",
-                submit: "Create administrator and start",
-                mismatch: "Passwords do not match.",
-                invalid: "Check the email, username and password requirements.",
-                denied:
-                  "Invalid setup link or code. Request the current link or use the command above to retrieve the setup code.",
+                lang: '中文',
+                title: 'Create an administrator',
+                note: 'One-time setup. Connect your company model and data sources after sign-in.',
+                code: 'One-time setup code',
+                help: dev
+                  ? 'Reopen the private link from the development terminal or enter the code after #setup=.'
+                  : 'Run this in the deployment directory on the server. Paste the result above. Keep it private.',
+                name: 'Username (3–30 letters, digits, _ or .)',
+                email: 'Work email',
+                password: 'Password (12 characters minimum)',
+                confirm: 'Confirm password',
+                submit: 'Create administrator and start',
+                mismatch: 'Passwords do not match.',
+                invalid: 'Check the email, username and password requirements.',
+                denied: 'Invalid setup link or code. Request the current link.',
                 failed:
-                  "Could not confirm setup. Refresh to check the service status.",
+                  'Could not confirm setup. Refresh to check the service status.',
                 starting:
-                  "Starting the database and services. The sign-in page will open automatically.",
-                timeout:
-                  "Not ready yet. Check docker compose ps and service logs on the server.",
+                  'Starting services. Check the terminal for confirmation prompts. Sign-in will open automatically.',
+                timeout: 'Not ready yet. Check the startup terminal or service logs.',
               },
             };
             const $$ = (id) => document.getElementById(id);
-            let language = navigator.language.startsWith("zh") ? "zh" : "en";
+            if (dev) document.querySelector('#manual code').remove();
+            let language = navigator.language.startsWith('zh') ? 'zh' : 'en';
             // Keep only the setup code on this history entry so reload works without
             // leaving it in the address bar or sharing it across the whole origin.
-            let notice = "";
+            let notice = '';
             function useLink(code) {
               history.replaceState(
                 code ? { setupCode: code } : null,
-                "",
+                '',
                 location.pathname,
               );
-              $$("manual").hidden = Boolean(code);
-              $$("code").disabled = Boolean(code);
+              $$('manual').hidden = Boolean(code);
+              $$('code').disabled = Boolean(code);
             }
             function readLink() {
               const code = location.hash
                 ? location.hash.match(/^#setup=([a-f0-9]{32})$$/)?.[1]
                 : history.state?.setupCode;
               useLink(code);
-              notice = "";
+              notice = '';
               render();
             }
-            window.addEventListener("hashchange", readLink);
+            window.addEventListener('hashchange', readLink);
             function render() {
-              document.documentElement.lang = language === "zh" ? "zh-CN" : "en";
+              document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en';
               document
-                .querySelectorAll("[data-t]")
+                .querySelectorAll('[data-t]')
                 .forEach((el) => (el.textContent = messages[language][el.dataset.t]));
-              $$("lang").textContent = messages[language].lang;
-              $$("notice").textContent = messages[language][notice] || "";
-              $$("notice").className = notice === "starting" ? "" : "error";
+              $$('lang').textContent = messages[language].lang;
+              $$('notice').textContent = messages[language][notice] || '';
+              $$('notice').className = notice === 'starting' ? '' : 'error';
             }
-            $$("lang").onclick = () => {
-              language = language === "zh" ? "en" : "zh";
+            $$('lang').onclick = () => {
+              language = language === 'zh' ? 'en' : 'zh';
               render();
             };
             readLink();
-            document.querySelector("form").onsubmit = async (e) => {
+            document.querySelector('form').onsubmit = async (e) => {
               e.preventDefault();
               const form = e.currentTarget;
-              if ($$("password").value !== $$("confirm").value) {
-                notice = "mismatch";
+              if ($$('password').value !== $$('confirm').value) {
+                notice = 'mismatch';
                 render();
                 return;
               }
-              $$("submit").disabled = true;
+              $$('submit').disabled = true;
               try {
                 const fields = new FormData(form);
                 const linkCode = history.state?.setupCode;
-                if (linkCode) fields.set("code", linkCode);
-                const result = await fetch("/setup", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
+                if (linkCode) fields.set('code', linkCode);
+                const result = await fetch('./setup', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify(Object.fromEntries(fields)),
                 });
                 if (result.status === 202) {
                   useLink(undefined);
                   form.reset();
                   form.hidden = true;
-                  notice = "starting";
+                  notice = 'starting';
                   render();
                   for (let i = 0; i < 120; i++) {
                     await new Promise((resolve) => setTimeout(resolve, 2000));
                     try {
-                      const health = await fetch("/api/healthz", {
-                        cache: "no-store",
+                      if (dev) {
+                        const status = await fetch('./setup/status', {
+                          cache: 'no-store',
+                        });
+                        if (status.status === 200) {
+                          const { url } = await status.json();
+                          if (url) {
+                            location.replace(url);
+                            return;
+                          }
+                        }
+                        continue;
+                      }
+                      const health = await fetch('./api/healthz', {
+                        cache: 'no-store',
                       });
                       if (health.ok && (await health.json()).ok === true) {
-                        location.replace("/");
+                        location.replace('./');
                         return;
                       }
                     } catch {}
                   }
-                  notice = "timeout";
+                  notice = 'timeout';
                   render();
                   return;
                 }
                 if (result.status === 403) {
                   useLink(undefined);
-                  $$("code").focus();
+                  $$('code').focus();
                 }
-                notice = result.status === 403 ? "denied" : "invalid";
+                notice = result.status === 403 ? 'denied' : 'invalid';
               } catch {
-                notice = "failed";
+                notice = 'failed';
               }
-              $$("submit").disabled = false;
+              $$('submit').disabled = false;
               render();
             };
           </script>
