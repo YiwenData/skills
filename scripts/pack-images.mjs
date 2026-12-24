@@ -63,27 +63,41 @@ const sha = (data) => createHash("sha256").update(data).digest("hex");
 const docker = (...args) =>
   execFileSync("docker", args, { encoding: "utf8" }).trim();
 
-// Before registry publication the embedding image may be imported by ID only.
-// Follow the pinned OCI index to its platform-specific Docker image ID.
-function embeddingId(source, arch) {
+// Classic Docker cannot associate the same index digest with two architectures.
+// Resolve by config ID only after checking both levels of the pinned OCI metadata.
+export function pinnedId(source, arch, readBlob) {
   const blob = (digest) => {
     if (!/^sha256:[a-f0-9]{64}$/.test(digest))
       throw Error("Invalid OCI digest");
-    const bytes = execFileSync("tar", [
-      "-xOf",
-      ".local-release/embedding.oci.tar",
-      "blobs/" + digest.replace(":", "/"),
-    ]);
-    if ("sha256:" + sha(bytes) !== digest)
-      throw Error("Embedding digest mismatch");
+    const bytes = readBlob("blobs/" + digest.replace(":", "/"));
+    if ("sha256:" + sha(bytes) !== digest) throw Error("OCI digest mismatch");
     return JSON.parse(bytes);
   };
   const index = blob(source.split("@")[1]);
   const entry = index.manifests.find(
     ({ platform }) => platform.os === "linux" && platform.architecture === arch,
   );
-  if (!entry) throw Error("Missing embedding architecture: " + arch);
-  return blob(entry.digest).config.digest;
+  if (!entry) throw Error("Missing image architecture: " + arch);
+  const id = blob(entry.digest).config.digest;
+  if (!/^sha256:[a-f0-9]{64}$/.test(id)) throw Error("Invalid config ID");
+  return id;
+}
+
+function localRef(source, arch) {
+  const index =
+    ".local-release/blobs/" + source.split("@")[1].replace(":", "/");
+  if (existsSync(index))
+    return pinnedId(source, arch, (path) =>
+      readFileSync(".local-release/" + path),
+    );
+  if (
+    tags[source.split("@sha256:")[1]]?.[0] === "embedding" &&
+    existsSync(".local-release/embedding.oci.tar")
+  )
+    return pinnedId(source, arch, (path) =>
+      execFileSync("tar", ["-xOf", ".local-release/embedding.oci.tar", path]),
+    );
+  return source;
 }
 
 async function save(item, platform, directory) {
@@ -160,7 +174,7 @@ async function pack(arch, digest) {
       "--read-only",
       "--entrypoint",
       "node",
-      services.dataagent.image,
+      localRef(services.dataagent.image, arch),
       "-p",
       'const {version,dataagentBuildVersion}=require("/app/dist/package.json");JSON.stringify({version,dataagentBuildVersion})',
     ),
@@ -176,10 +190,7 @@ async function pack(arch, digest) {
   for (const key of ["dataagent", "postgres", "redis", "embedding"]) {
     const source = services[key].image;
     const item = archive(key, source, version, arch);
-    const ref =
-      key === "embedding" && existsSync(".local-release/embedding.oci.tar")
-        ? embeddingId(source, arch)
-        : source;
+    const ref = localRef(source, arch);
     item.id = docker(
       "image",
       "inspect",

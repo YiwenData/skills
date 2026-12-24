@@ -23,17 +23,10 @@ set -e
 umask 077
 mkdir yiwen-dataagent
 cd yiwen-dataagent
-curl -fSL --proto '=https' https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.4/deploy/compose.yaml -o compose.yaml
-printf '%s  compose.yaml\n' '5412c87ff9b6254441b36ec3bf35ac148be80d5f56431e2a487fee2197525420' | sha256sum -c -
+curl -fSL --proto '=https' https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.5/deploy/compose.yaml -o compose.yaml
+printf '%s  compose.yaml\n' '6ce742d5187657f3ae297acb2c748aa9fadbab9567a1b060e1e3de8d7eb16f28' | sha256sum -c -
 docker compose config --quiet
 docker compose up -d
-```
-
-The above public installation uses **preview.4** (Redis, no bundled Embedding). The following **preview.5** candidate is for maintainers only, not the default. Only after the tag and both image pins have been published and verified, and with explicit approval for preview.5, substitute these two lines for the download and checksum above. Never mix versions.
-
-```sh
-curl -fSL --proto '=https' https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.5/deploy/compose.yaml -o compose.yaml
-printf '%s  compose.yaml\n' '1bca34034eeb4b12e541f8684f3cc569cca5ec87ce065f1dc1af83db13f0c19b' | sha256sum -c -
 ```
 
 Use `shasum -a 256 -c -` instead on macOS. Stop on checksum mismatch; obtain this Skill and Compose from the same reviewed release. Do not bypass TLS or retry with an unverified file. If GitHub is unavailable on the host, transfer the verified file from a trusted workstation. No Node installation on the host is needed.
@@ -42,7 +35,7 @@ If startup fails, inspect `docker compose ps -a` and limited, redacted logs for 
 
 PostgreSQL with pgvector and Redis are included. Verify both are healthy in Compose before handoff. Redis is a private, authenticated semantic query cache (256 MiB maxmemory, 384 MiB container limit). Do not request credentials, publish port 6379, or attach an external Redis. Cache contents are disposable and reset on Redis restart. Earlier previews through preview.3 do not include Redis; do not reinstall them.
 
-On preview.5, also verify the private `embedding` service is healthy. Its image bundles the CPU model (BGE-small-zh-v1.5; 1 CPU and 512 MiB limit). It is automatically selected for business concept retrieval by DataAgent on first startup. Do not ask for an Embedding key, install additional runtimes, expose port 8080 or change an existing selection. The operator can verify **DataAgent Local Embedding** via the system status check after sign-in. This does not supply a chat model.
+Also verify the private `embedding` service is healthy. Its image bundles the CPU model (BGE-small-zh-v1.5; 1 CPU and 512 MiB limit). It is automatically selected for business concept retrieval by DataAgent on first startup. Do not ask for an Embedding key, install additional runtimes, expose port 8080 or change an existing selection. The operator can verify **DataAgent Local Embedding** via the system status check after sign-in. This does not supply a chat model.
 
 ## First administrator and handoff
 
@@ -55,8 +48,7 @@ docker compose exec -T dataagent node /start.mjs --status
 
 For remote installations, have the operator run `ssh -N -L 13000:127.0.0.1:13000 HOST` locally, replacing HOST with the authorized SSH target. Keep the service loopback-only.
 
-- Public preview.4: use the [pinned release's first-login instructions](https://github.com/YiwenData/skills/blob/v0.1.0-preview.4/skills/dataagent-deploy/SKILL.md#first-administrator-and-handoff).
-- Candidate preview.5: **only for a fresh installation with the default administrator**, include the following in the final handoff when Web is ready. Use the operator's language and actual reachable URL. Do not make them search the manual. For an existing installation, tell them to use their current credentials instead. Never request the changed password or reset an account.
+- **Only for a fresh installation with the default administrator**, include the following in the final handoff when Web is ready. Use the operator's language and actual reachable URL. Do not make them search the manual. For an existing installation, tell them to use their current credentials instead. Never request the changed password or reset an account.
 
   - 登录地址：http://localhost:13000/
   - 初始用户名：`admin`
@@ -68,4 +60,4 @@ For remote installations, have the operator run `ssh -N -L 13000:127.0.0.1:13000
 - `starting`: allow migrations to finish; poll with a bounded timeout. `web_ready`: check `docker compose exec -T dataagent node /app/dist/docker/healthcheck.mjs` and `curl -fsS http://localhost:13000/api/healthz` for a successful application response. Check sign-in with the operator.
 - Ask IT to connect and test their company chat model in Welcome and authorize the intended read-only data source. For team rollout, have IT grant only the agreed resources to explicit accounts. Verify a known answer and a denied query as an ordinary user, not just as administrator. Never assume the installing agent's own model credentials are usable by the product.
 
-Report the host, directory, local URL or tunnel, pinned images, checks completed, and remaining operator tasks. Back up all named volumes (`settings`, `pg-auth`, `redis-auth` from preview.4, `postgres-data`, `storage`) together with a consistent database snapshot and the Compose file before any maintenance. Do not claim a successful business handoff if model, data, or permission checks are pending.
+Report the host, directory, local URL or tunnel, pinned images, checks completed, and remaining operator tasks. Back up all named volumes (`settings`, `pg-auth`, `redis-auth` since preview.4, `postgres-data`, `storage`) together with a consistent database snapshot and the Compose file before any maintenance. Do not claim a successful business handoff if model, data, or permission checks are pending.

@@ -27,10 +27,10 @@ writeFileSync(
 );
 const version = "v0.1.0-preview.5";
 const skill = "skills/dataagent-deploy/SKILL.md";
-// Only refresh the matching candidate, never the current public pin.
+// Update the download and checksum for this release together.
 const instructions = readFileSync(skill, "utf8");
 const start = instructions.indexOf("/" + version + "/deploy/compose.yaml");
-if (start < 0) throw Error("Missing candidate instructions for " + version);
+if (start < 0) throw Error("Missing release instructions for " + version);
 writeFileSync(
   skill,
   instructions.slice(0, start) +

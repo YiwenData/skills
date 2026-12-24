@@ -1,6 +1,6 @@
 # Generated with node src/build.mjs. Dedicated fresh installations only.
 name: yiwen-quickstart
-x-app: &app yiask/dataagent3@sha256:7cd03a3516a296dbbc73db3338c6effce173729d73ec055dfdc7093c2672b102
+x-app: &app yiask/dataagent3@sha256:108a6ebcd3a6f6b99ab91e4b455c95e0144dfb4aaeaa2872ead7285f4fcf3dbd
 x-log: &log
   driver: json-file
   options: {max-size: 10m, max-file: "3"}

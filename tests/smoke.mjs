@@ -103,6 +103,18 @@ try {
   assert.match(exec("redis", "redis-cli", "ping"), /NOAUTH/);
   assert.equal(sql('select username from "user"'), "admin");
   await signIn();
+  const web = "http://127.0.0.1:" + port;
+  const branding = (await (await fetch(web + "/api/websiteSettings")).json())
+    .data;
+  assert.equal(branding.title, "亿问DataAgent");
+  assert.equal(branding.sidebarBrandMode, "horizontal");
+  assert.equal(branding.horizontalLogoUrl, "/assets/yiwen-horizontal.svg");
+  assert.match(
+    (await fetch(web + branding.horizontalLogoUrl)).headers.get("content-type"),
+    /image\/svg/,
+  );
+  assert.ok((await fetch(web + "/manual/")).ok);
+  console.log("PASS: website defaults, horizontal logo and bundled manual");
   if (process.env.BROWSER_TEST) {
     const { verifyLogin } = await import("./setup-browser.mjs");
     await verifyLogin(origin, credentials);
@@ -154,6 +166,13 @@ try {
     "/settings/db",
     "/settings/analytics",
   );
+  const marker = "release-probe-" + project;
+  exec("dataagent", "touch", "/app/storage/" + marker);
+  run(["restart", "dataagent"]);
+  await ready();
+  await signIn();
+  assert.equal(choice(), "smoke-enterprise");
+  console.log("PASS: restart preserved login and model selection");
   run([...up, "--force-recreate"]);
   await ready();
   assert.equal(sql('select username from "user"'), "admin");
@@ -169,6 +188,7 @@ try {
         "/settings/analytics",
       ),
   );
+  exec("dataagent", "test", "-f", "/app/storage/" + marker);
   verifyCache();
   assert.equal(choice(), "smoke-enterprise");
   console.log(

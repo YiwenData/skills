@@ -33,6 +33,19 @@ assert.ok(
     files["compose.yaml"].sha256,
   ),
 );
+for (const path of [
+  "README.md",
+  "README.en.md",
+  "skills/dataagent-deploy/SKILL.md",
+]) {
+  const content = read(path);
+  assert.ok(content.includes(files["compose.yaml"].url), path);
+  assert.ok(content.includes("admin123"), path);
+  assert.doesNotMatch(
+    content,
+    /preview\.4\/deploy|needs_admin|尚未发布|[Uu]nreleased candidate/,
+  );
+}
 console.log(
   "PASS: application-owned initialization, Compose escaping and release checksums",
 );

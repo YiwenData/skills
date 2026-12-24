@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { archive } from "../scripts/pack-images.mjs";
+import { hash } from "node:crypto";
+import { archive, pinnedId } from "../scripts/pack-images.mjs";
 
 const compose = readFileSync(
   new URL("../deploy/compose.yaml", import.meta.url),
@@ -39,3 +40,22 @@ assert.throws(() => archive("dataagent", app, "3.0.0", "x86"), /amd64/);
 console.log(
   "PASS: versioned DataAgent and dependency archives for both Linux architectures",
 );
+
+const blobs = new Map();
+const store = (obj) => {
+  const bytes = Buffer.from(JSON.stringify(obj));
+  const hex = hash("sha256", bytes);
+  blobs.set("blobs/sha256/" + hex, bytes);
+  return "sha256:" + hex;
+};
+const config = "sha256:" + "1".repeat(64);
+const digest = store({ config: { digest: config } });
+const index = store({
+  manifests: [{ digest, platform: { os: "linux", architecture: "arm64" } }],
+});
+const resolve = (arch) =>
+  pinnedId("example@" + index, arch, (path) => blobs.get(path));
+assert.equal(resolve("arm64"), config);
+assert.throws(() => resolve("amd64"), /Missing image architecture/);
+blobs.set("blobs/" + digest.replace(":", "/"), Buffer.from("{}"));
+assert.throws(() => resolve("arm64"), /digest mismatch/);

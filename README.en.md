@@ -1,12 +1,12 @@
 # DataAgent deployment skill
 
-[简体中文](README.md) · [Agent instructions](skills/dataagent-deploy/SKILL.md) · [Docker Compose](https://github.com/YiwenData/skills/blob/v0.1.0-preview.4/deploy/compose.yaml)
+[简体中文](README.md) · [Agent instructions](skills/dataagent-deploy/SKILL.md) · [Docker Compose](https://github.com/YiwenData/skills/blob/v0.1.0-preview.5/deploy/compose.yaml)
 
-Deploy an independent database Q&A service for your team. This repository distributes installation tools, not the application source. **v0.1.0-preview.4 is for new, isolated trials only**; it pins preview images by digest. The free edition supports three enabled people including the administrator without a license key. Bring your own chat model and inference credits. Provide an embedding service if needed.
+Deploy an independent database Q&A service for your team. This repository distributes installation tools, not the application source. **v0.1.0-preview.5 is for new, isolated trials only**; it pins preview images by digest. The free edition supports three enabled people including the administrator without a license key. Bring your own chat model and inference credits. Local embedding is included.
 
 PostgreSQL with pgvector and a private Redis instance are included. Credentials are generated automatically. Redis caches eligible semantic query results, not chat history. It has no published port, a 256 MiB cache budget and a 384 MiB container limit. Redis restarts with an empty cache.
 
-**Unreleased candidate preview.5 only:** The application automatically enables **DataAgent Local Embedding** (BGE-small-zh-v1.5, 512 dimensions) for business concept retrieval. It runs on CPU with bundled weights, a private network, no published ports and limits of one CPU and 512 MiB. No GPU, external embedding service or API key is needed. It is not a chat model. See [model and image details](embedding/README.md).
+The application automatically enables **DataAgent Local Embedding** (BGE-small-zh-v1.5, 512 dimensions) for business concept retrieval. It runs on CPU with bundled weights, a private network, no published ports and limits of one CPU and 512 MiB. No GPU, external embedding service or API key is needed. It is not a chat model. See [model and image details](embedding/README.md).
 
 ## Agent-assisted installation
 
@@ -20,21 +20,23 @@ This installs the skill, not the application. Ask your agent to use it on a new,
 
 ## Standalone installation
 
-Use Linux containers on amd64 or arm64 and Docker Compose with inline configurations (2.23.1+). Check that no existing `yiwen-quickstart` project or volumes exist. In a fresh directory, download and inspect the [Compose file](https://github.com/YiwenData/skills/blob/v0.1.0-preview.4/deploy/compose.yaml), verify its [checksum](https://github.com/YiwenData/skills/blob/v0.1.0-preview.4/deploy/compose.yaml.sha256), then start:
+Use Linux containers on amd64 or arm64 and Docker Compose with inline configurations (2.23.1+). Check that no existing `yiwen-quickstart` project or volumes exist. In a fresh directory, download and inspect the [Compose file](https://github.com/YiwenData/skills/blob/v0.1.0-preview.5/deploy/compose.yaml), verify its [checksum](https://github.com/YiwenData/skills/blob/v0.1.0-preview.5/deploy/compose.yaml.sha256), then start:
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.4/deploy/compose.yaml
+curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.5/deploy/compose.yaml &&
+curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.5/deploy/compose.yaml.sha256 &&
+(if command -v sha256sum >/dev/null; then sha256sum -c compose.yaml.sha256; else shasum -a 256 -c compose.yaml.sha256; fi) &&
 docker compose up -d
 ```
 
-Alternatively, review and run [install.sh](https://github.com/YiwenData/skills/blob/v0.1.0-preview.4/deploy/install.sh) from a writable parent directory. It checks the Compose digest and creates `./yiwen-dataagent`. It does not provision system packages or upgrade existing deployments.
+Alternatively, review and run [install.sh](https://github.com/YiwenData/skills/blob/v0.1.0-preview.5/deploy/install.sh) from a writable parent directory. It checks the Compose digest and creates `./yiwen-dataagent`. It does not provision system packages or upgrade existing deployments.
 
-For a remote machine, first run `ssh -N -L 13000:127.0.0.1:13000 HOST` locally. For preview.4, follow the [published first-login instructions](https://github.com/YiwenData/skills/blob/v0.1.0-preview.4/README.en.md). For the preview.5 candidate, open `http://localhost:13000/` and sign in as `admin` with `admin123`. Change this public password under **profile menu → Personal settings → Account & security → Change password** before allowing network access. Restarting will not reset an existing account.
+For a remote machine, first run `ssh -N -L 13000:127.0.0.1:13000 HOST` locally. Open `http://localhost:13000/` and sign in as `admin` with `admin123`. Change this public password under **profile menu → Personal settings → Account & security → Change password** before allowing network access. Restarting will not reset an existing account.
 
 Configure your enterprise chat model, connect a scoped read-only database and explicitly assign access to your users. See [verification and handoff](skills/dataagent-deploy/SKILL.md#first-administrator-and-handoff).
 
 Stop with `docker compose stop` and resume with `docker compose up -d` in the same directory. Back up the deployment files and all five volumes consistently: `settings`, `pg-auth`, `redis-auth`, `postgres-data`, `storage`. The Redis volume contains authentication settings only. Protect backups and keys. Do not delete volumes, reinitialize missing keys or use this quickstart to upgrade another deployment.
 
-Before team access, configure an HTTPS reverse proxy with WebSocket and streaming support. Set `DATAAGENT_ORIGIN` to the external HTTPS origin without a path or final slash in the deployment directory's `.env`, then recreate the app container. Do not expose PostgreSQL or Redis.
+Before team access, configure an HTTPS reverse proxy with WebSocket and streaming support. Set `DATAAGENT_ORIGIN` to the external HTTPS origin without a path or final slash in the deployment directory's `.env`, then recreate the app container. Do not expose PostgreSQL, Redis or Embedding.
 
-Maintainers: replace the current `x-app` digest in `src/compose.in` with a build that includes application-owned first-login and embedding initialization before running `node src/build.mjs` and `node tests/smoke.mjs`. Do not publish the candidate with the old pin.
+Maintainers: verify both platforms and update the image digests in `src/compose.in` before running `node src/build.mjs` and `node tests/smoke.mjs`. Never move a published release tag.

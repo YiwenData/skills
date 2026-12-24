@@ -1,6 +1,6 @@
 # Stage offline Docker archives
 
-Maintainers only. Use Node 24 and Docker with Compose and platform-aware image inspect/save. Run from this repository's root on a machine that can run the target Linux architecture. The four [Compose](../deploy/compose.yaml) image pins must already exist locally for that platform. For an unpublished [Embedding build](../embedding/README.md), keep its OCI file at `.local-release/embedding.oci.tar` and import the target platform into Docker first. The packer checks the OCI index and platform manifest against the pin before looking up the image by ID.
+Maintainers only. Use Node 24 and Docker with Compose and platform-aware image inspect/save. Run from this repository's root on a machine that can run the target Linux architecture. The four [Compose](../deploy/compose.yaml) image pins must already exist locally for that platform. For an unpublished [Embedding build](../embedding/README.md), keep its OCI file at `.local-release/embedding.oci.tar` and import the target platform into Docker first. For classic Docker stores that cannot attach one index digest to two platforms, import each platform by its manifest digest or from a verified local OCI build. Place the original index and platform manifest JSON blobs at `.local-release/blobs/sha256/<hex>` (no extra newline). The packer checks both digests before using the selected platform’s config ID. For the embedding tar fallback, the packer checks the OCI index and platform manifest against the pin before looking up the image by ID.
 
 ```sh
 node tests/pack-images.mjs
