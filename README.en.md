@@ -1,8 +1,8 @@
 # DataAgent deployment skill
 
-[简体中文](README.md) · [Agent instructions](skills/dataagent-deploy/SKILL.md) · [Docker Compose](https://github.com/YiwenData/skills/blob/v0.1.0-preview.9/deploy/compose.yaml)
+[简体中文](README.md) · [Agent instructions](skills/dataagent-deploy/SKILL.md) · [Docker Compose](https://github.com/YiwenData/skills/blob/v0.1.0-preview.10/deploy/compose.yaml)
 
-Deploy an independent database Q&A service for your team. This repository distributes installation tools, not the application source. **v0.1.0-preview.9 is for new, isolated trials only**; it pins preview images by digest. The free edition supports three enabled people including the administrator without a license key. Bring your own chat model and inference credits. Local embedding is included.
+Deploy an independent database Q&A service for your team. This repository distributes installation tools, not the application source. **v0.1.0-preview.10 is for new, isolated trials only**; it pins preview images by digest. The free edition supports three enabled people including the administrator without a license key. Bring your own chat model and inference credits. Local embedding is included.
 
 PostgreSQL with pgvector and a private Redis instance are included. Credentials are generated automatically. Redis caches eligible semantic query results, not chat history. It has no published port, a 256 MiB cache budget and a 384 MiB container limit. Redis restarts with an empty cache.
 
@@ -22,18 +22,29 @@ This installs the skill, not the application. Alternatively, provide the [raw Sk
 
 > Use dataagent-deploy to install DataAgent on the server I specified. If Docker or Docker Compose is missing, install it without asking again. If you find an existing DataAgent instance or related volumes, stop and ask me before proceeding. Do not overwrite data or expose public ports. Verify the services and tell me the login URL, initial username and password, where to change the password, and how to configure the company chat model.
 
-## Standalone installation
+## Windows installation
 
-Use Linux containers on amd64 or arm64 and Docker Compose with inline configurations (2.23.1+). Check that no existing `yiwen-quickstart` project or volumes exist. In a fresh directory, download and inspect the [Compose file](https://github.com/YiwenData/skills/blob/v0.1.0-preview.9/deploy/compose.yaml), verify its [checksum](https://github.com/YiwenData/skills/blob/v0.1.0-preview.9/deploy/compose.yaml.sha256), then start:
+In a writable, empty folder, download and review the [PowerShell installer](https://github.com/YiwenData/skills/blob/v0.1.0-preview.10/deploy/install.ps1). Git Bash is not required.
+
+```powershell
+Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.10/deploy/install.ps1' -OutFile .\install.ps1
+.\install.ps1
+```
+
+The script reuses local Docker, or downloads and verifies the official Docker Desktop installer when missing. Complete the Windows and Docker prompts. If a restart is requested, rerun the script from the same folder afterwards. Add `-WslUnavailable` if WSL is unavailable, or `-Source oss` to use the mirror directly. Respect organization policies; contact IT if approval is needed.
+
+## Linux / macOS standalone installation
+
+Use Linux containers on amd64 or arm64 and Docker Compose with inline configurations (2.23.1+). Check that no existing `yiwen-quickstart` project or volumes exist. In a fresh directory, download and inspect the [Compose file](https://github.com/YiwenData/skills/blob/v0.1.0-preview.10/deploy/compose.yaml), verify its [checksum](https://github.com/YiwenData/skills/blob/v0.1.0-preview.10/deploy/compose.yaml.sha256), then start:
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.9/deploy/compose.yaml &&
-curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.9/deploy/compose.yaml.sha256 &&
+curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.10/deploy/compose.yaml &&
+curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.10/deploy/compose.yaml.sha256 &&
 (if command -v sha256sum >/dev/null; then sha256sum -c compose.yaml.sha256; else shasum -a 256 -c compose.yaml.sha256; fi) &&
 docker compose up -d
 ```
 
-Alternatively, review and run [install.sh](https://github.com/YiwenData/skills/blob/v0.1.0-preview.9/deploy/install.sh) from a writable parent directory. It checks the Compose and image digests and creates `./yiwen-dataagent`. The script does not provision system packages; an agent may install missing Docker or Compose before running it. It never upgrades existing deployments.
+Alternatively, review and run [install.sh](https://github.com/YiwenData/skills/blob/v0.1.0-preview.10/deploy/install.sh) from a writable parent directory. It checks the Compose and image digests and creates `./yiwen-dataagent`. The script does not provision system packages; an agent may install missing Docker or Compose before running it. It never upgrades existing deployments.
 
 For a remote machine, first run `ssh -N -L 13000:127.0.0.1:13000 HOST` locally. Open `http://localhost:13000/` and sign in as `admin` with `admin123`. Change this public password under **profile menu → Personal settings → Account & security → Change password** before allowing network access. Restarting will not reset an existing account.
 

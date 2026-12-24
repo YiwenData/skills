@@ -1,10 +1,10 @@
 # DataAgent 部署技能
 
-[English](README.en.md) · [部署 Skill](skills/dataagent-deploy/SKILL.md) · [单文件 Compose](https://github.com/YiwenData/skills/blob/v0.1.0-preview.9/deploy/compose.yaml) · [安装脚本](https://github.com/YiwenData/skills/blob/v0.1.0-preview.9/deploy/install.sh)
+[English](README.en.md) · [部署 Skill](skills/dataagent-deploy/SKILL.md) · [单文件 Compose](https://github.com/YiwenData/skills/blob/v0.1.0-preview.10/deploy/compose.yaml) · [安装脚本](https://github.com/YiwenData/skills/blob/v0.1.0-preview.10/deploy/install.sh)
 
 让 AI 助手协助企业 IT 部署一套独立的数据库问答系统。部署后由企业管理员配置统一的对话模型、数据源和权限，业务同事用自己的账号登录。这里发布安装工具，**不包含 DataAgent 产品源码**。
 
-**v0.1.0-preview.9 · 仅用于全新单机试用。** 使用按摘要固定的预览镜像，免费版无需许可证，最多 3 个启用的人员账号（含管理员）。企业需准备对话模型和调用额度，无需另外准备 Embedding。已有实例请勿用此流程升级。
+**v0.1.0-preview.10 · 仅用于全新单机试用。** 使用按摘要固定的预览镜像，免费版无需许可证，最多 3 个启用的人员账号（含管理员）。企业需准备对话模型和调用额度，无需另外准备 Embedding。已有实例请勿用此流程升级。
 
 默认安装 PostgreSQL（含 pgvector）和 Redis，无需另配地址或密码。Redis 只用于语义查询结果缓存，不保存聊天记录，不向宿主机发布端口。缓存上限为 256 MiB，容器内存上限为 384 MiB。Redis 重启后缓存清空，后续查询会重新填充。
 
@@ -34,20 +34,29 @@ npx skills add YiwenData/skills --skill dataagent-deploy
 
 ```sh
 mkdir yiwen-dataagent && cd yiwen-dataagent &&
-curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.9/deploy/compose.yaml &&
-curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.9/deploy/compose.yaml.sha256 &&
+curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.10/deploy/compose.yaml &&
+curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.10/deploy/compose.yaml.sha256 &&
 (if command -v sha256sum >/dev/null; then sha256sum -c compose.yaml.sha256; else shasum -a 256 -c compose.yaml.sha256; fi) &&
 docker compose up -d
 ```
 
-不需要手写配置、准备 PostgreSQL 或挂载宿主机身份文件。可用[校验文件](https://github.com/YiwenData/skills/blob/v0.1.0-preview.9/deploy/compose.yaml.sha256)核对下载内容。端口冲突时，在第一次启动前为该目录创建只含 `DATAAGENT_PORT=13001` 的 `.env`，之后保留它。不要混用其他项目的环境变量。
+不需要手写配置、准备 PostgreSQL 或挂载宿主机身份文件。可用[校验文件](https://github.com/YiwenData/skills/blob/v0.1.0-preview.10/deploy/compose.yaml.sha256)核对下载内容。端口冲突时，在第一次启动前为该目录创建只含 `DATAAGENT_PORT=13001` 的 `.env`，之后保留它。不要混用其他项目的环境变量。
 
 ### C. 使用安装脚本
 
-在装好 Docker 和 Compose 的主机上，先下载并审阅脚本，再执行：
+**Windows 电脑**：打开 PowerShell，在可写的空目录下载并审阅[安装脚本](https://github.com/YiwenData/skills/blob/v0.1.0-preview.10/deploy/install.ps1)，不需要 Git Bash：
+
+```powershell
+Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.10/deploy/install.ps1' -OutFile .\install.ps1
+.\install.ps1
+```
+
+已有 Docker 会优先复用。缺少 Docker Desktop 时，脚本会从官网下载并校验签名，再打开安装程序。按系统提示确认；如需重启，重启后在原目录重新运行 `.\install.ps1`。确定 WSL 不可用时可加 `-WslUnavailable`，直接使用国内镜像可加 `-Source oss`。若公司策略限制安装，请联系 IT，不要关闭安全策略。
+
+**Linux / macOS**：在装好 Docker 和 Compose 的主机上，先下载并审阅脚本，再执行：
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.9/deploy/install.sh
+curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.10/deploy/install.sh
 sh install.sh
 ```
 

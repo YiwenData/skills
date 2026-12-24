@@ -32,6 +32,18 @@ for (const { url, sha256 } of Object.values(files)) {
 const skill = read("skills/dataagent-deploy/SKILL.md");
 const installer = read("deploy/install.sh");
 assert.equal(read("skills/dataagent-deploy/scripts/install.sh"), installer);
+const windows = read("deploy/install.ps1");
+assert.equal(read("skills/dataagent-deploy/scripts/install.ps1"), windows);
+assert.ok(skill.includes(files["install.ps1"].sha256));
+assert.ok(skill.includes(files["install.ps1"].url));
+assert.ok(windows.includes(files["compose.yaml"].url));
+assert.ok(windows.includes(files["compose.yaml"].sha256));
+assert.doesNotMatch(
+  windows,
+  /wsl\.exe|--accept-license|Set-ExecutionPolicy|Restart-Computer|--always-run-service/i,
+);
+assert.ok(windows.includes("Get-AuthenticodeSignature"));
+assert.ok(windows.includes("SignerCertificate.GetNameInfo"));
 assert.ok(skill.includes(files["install.sh"].sha256));
 assert.ok(skill.includes(files["install.sh"].url));
 assert.ok(installer.includes(files["compose.yaml"].url));
@@ -43,6 +55,7 @@ const manifests = Object.fromEntries(
   ]),
 );
 assert.ok(installer.includes(ossPins(compose, manifests)));
+assert.ok(windows.includes(JSON.stringify(manifests, null, 2)));
 assert.throws(
   () => ossPins(compose.replace("image: redis@", "image: other@"), manifests),
   /Stale OSS pin/,
@@ -57,6 +70,7 @@ for (const path of [
   const content = read(path);
   if (content !== skill)
     assert.ok(content.includes(files["compose.yaml"].url), path);
+  assert.ok(content.includes(files["install.ps1"].url), path);
   assert.ok(content.includes("--source oss"), path);
   assert.ok(content.includes("admin123"), path);
   assert.doesNotMatch(

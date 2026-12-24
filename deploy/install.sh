@@ -198,7 +198,7 @@ EOF
 use_hub() {
   if [ -n "$file" ]; then
     cat < "$file" > "$tmp" || fail 'Cannot read the provided Compose file.'
-  elif curl -fsSL --proto '=https' --connect-timeout 10 --max-time 90 --retry 1 https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.9/deploy/compose.yaml -o "$tmp"; then
+  elif curl -fsSL --proto '=https' --connect-timeout 10 --max-time 90 --retry 1 https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.10/deploy/compose.yaml -o "$tmp"; then
     :
   else
     result=$?

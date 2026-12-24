@@ -1,0 +1,6 @@
+# Release checksums also apply to copies installed from a Windows Git checkout.
+*.sh text eol=lf
+*.ps1 text eol=lf
+deploy/compose.yaml text eol=lf
+deploy/compose.yaml.sha256 text eol=lf
+skills/dataagent-deploy/SKILL.md text eol=lf

@@ -1,20 +1,41 @@
 ---
 name: dataagent-deploy
-description: Install DataAgent on a fresh host with Docker Hub and automatic OSS fallback, guide first login, or verify an existing quickstart. 用于部署亿问、首次初始化、检查部署状态。Not for upgrading, replacing a live database, or configuring company permissions without approval.
+description: Install DataAgent on a fresh Windows, macOS or Linux host with Docker Hub and automatic OSS fallback, guide first login, or verify an existing quickstart. 用于部署亿问、首次初始化、检查部署状态。Not for upgrading, replacing a live database, or configuring company permissions without approval.
 ---
 
 # DataAgent · single-server quickstart
 
 Use the user's language. The target is an independent service for IT to hand to business users. Installing this Skill does **not** install DataAgent.
 
+**Windows host (including Git Bash, WorkBuddy or a Windows terminal): use the native PowerShell path below.** Linux containers do not require a Linux host. Do not require Git Bash, an administrator shell, a working `wsl.exe` command, or Docker already on PATH. Never run the shell installer on Windows.
+
 ## Before writing anything
 
-- Confirm the authorized machine, Docker context and directory, and that this is a **new** instance. Inspect architecture, available disk/memory, port 13000, Docker/Compose versions, containers and volumes. Target Linux containers on amd64/arm64. The images are substantial; check actual space rather than promising a fixed install time.
-- If Docker or Compose is missing, identify the OS and install it directly using the matching [official installation guide](https://docs.docker.com/engine/install/) including the Compose plugin. Stop on conflicting runtimes. Do not run a convenience script as root, add users to privileged groups, change a firewall or expose a public port by default.
+- Confirm the authorized machine, Docker context and directory, and that this is a **new** instance. Inspect architecture, available disk/memory, port 13000, and any available Docker/Compose versions, containers and volumes. If Docker is not ready, defer its checks until the engine starts; the installer then checks for existing containers and volumes before creating a project. Target Linux containers on amd64/arm64. The images are substantial; check actual space rather than promising a fixed install time.
+- **Linux/macOS only**: If Docker or Compose is missing, identify the OS and install it directly using the matching [official installation guide](https://docs.docker.com/engine/install/) including the Compose plugin. Stop on conflicting runtimes. Do not run a convenience script as root, add users to privileged groups, change a firewall or expose a public port by default.
 - Check for the project `yiwen-quickstart` and its named volumes, including stopped installations. If found, **do not reinstall**. Locate the original deployment folder and do read-only verification there. If ownership or location is unclear, stop and ask. Never remove volumes or regenerate missing secrets.
 - This is a pinned preview build, not an automatic production upgrade. IT supplies the company's chat model access and business database permissions later. No license key is needed for the three-person free edition, administrator included.
 
-## Fresh install
+## Windows fresh install (PowerShell 5.1 or later)
+
+Use [install.ps1](scripts/install.ps1) from this Skill or download it as shown. Start in a writable parent folder. Run in native Windows PowerShell even if your default terminal is Git Bash. Use a fresh script path and verify the hash before running. Do not weaken execution policy, bypass blocked commands or run a second installer.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+# Skip this download if using the bundled file.
+Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.10/deploy/install.ps1' -OutFile .\install.ps1
+$installerHash = '552ab6ae8e0fa8f2cf30a4cdf3babc7fd123dc6ca89d675e392fb869c7ed1337'
+if ((Get-FileHash -LiteralPath .\install.ps1 -Algorithm SHA256).Hash -ne $installerHash) { throw 'Installer checksum mismatch' }
+# If WSL is known to be unavailable, use .\install.ps1 -Json -WslUnavailable instead.
+.\install.ps1 -Json
+Set-Location .\yiwen-dataagent
+```
+
+- If WSL is already known to be unavailable or `wsl.exe` is blocked, append `-WslUnavailable` to the installer command. Do **not** probe WSL, bypass restrictions, or assume Docker is impossible. Respect organizational restrictions on Docker and virtualization. A running local Linux engine takes priority. When Hub is known to be blocked add `-Source oss`; use `-Source hub` to prohibit fallback.
+- The installer discovers or starts Docker Desktop and, if missing, downloads and validates the [official Windows installer](https://docs.docker.com/desktop/setup/install/windows-install/). It prefers an available per-user backend, can use Hyper-V when supported, and waits for Docker. Do not separately install a runtime or change an existing backend. If Windows or Docker asks for approval, agreement, or a restart, tell the user just the required step; never auto-accept or reboot. After restart rerun the verified script from the same parent folder. If blocked by policy, refer to IT.
+- Continue directly to **Verification and handoff** below. Use `curl.exe` rather than the PowerShell alias for HTTP checks. Do not run the Linux/macOS steps.
+
+## Linux / macOS fresh install
 
 Use the release installer, **not** a bare `docker compose up`. For an authorized installation, start in a writable parent directory with a clean shell. Prefer the [bundled installer](scripts/install.sh) next to this Skill; copy it to the target as `install.sh`. If you only have the raw Skill, download it using the first command below. If GitHub is blocked, transfer the file from a trusted workstation. Always check its SHA-256 before running it.
 
@@ -22,14 +43,18 @@ Use the release installer, **not** a bare `docker compose up`. For an authorized
 set -e
 umask 077
 # Skip this download only if the bundled installer has already been copied.
-curl -fsSL --proto '=https' https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.9/deploy/install.sh -o install.sh
-installer_sha256='c8ca55d362ac9b25845318863eafdc20a6a79432a961b3d6102e7ca449e84f0b'
+curl -fsSL --proto '=https' https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.10/deploy/install.sh -o install.sh
+installer_sha256='b485e96647106fdd61593357eab6da68f49bbaedf04934c0f2751ad15ccaa860'
 printf '%s  install.sh\n' "$installer_sha256" | sha256sum -c -
 sh install.sh --non-interactive --json
 cd yiwen-dataagent
 ```
 
 Use `shasum -a 256 -c -` instead on macOS. No Node.js or OSS credentials are needed. The default `--source auto` checks the pinned Compose and pulls from Docker Hub before creating containers. If GitHub or Docker Hub is unreachable or rate limited, it switches to the matching Linux amd64/arm64 OSS bundle. OSS image packages download in parallel with resumable transfers, then all packages are verified before sequential Docker import. After a network interruption, wait for the installer to exit, keep `.download` and rerun the same command from the same parent directory to resume. Do not start concurrent installers. The installer handles Docker's supported image storage backends automatically and never changes the Docker daemon configuration. Do not expose backend names, local image-ID differences or daemon workarounds in the user-facing handoff; summarize this as automatic compatibility handling. If Hub is known to be blocked, use `--source oss` from the start. Use `--source hub` when mirror access is not authorized. Report the selected source.
+
+## Verification and handoff
+
+For either installer, let the download and verification complete. If interrupted, rerun from the same parent directory, keeping the partial downloads. Report the selected source without exposing storage backend details. Do not claim Windows is unsupported solely because the agent cannot run a command.
 
 Stop on any checksum, TLS, image conflict, disk, permission or startup error. Never bypass checks or mix releases. If a hotfix replaced an OSS file, get a matching reviewed Skill or use reachable pinned Hub images. An existing installation is status-only. Do not retry a startup failure as a new install.
 
