@@ -4,19 +4,19 @@
   "files": {
     "compose.yaml": {
       "url": "https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.5/deploy/compose.yaml",
-      "sha256": "25341220d381ee3b7498457a348d98d0ce9bfe24d83315061ca1e977907967ae"
+      "sha256": "528cdede450d89db720fa2d5ee87e4ed5903a7b5338e07f9ea4de54bcbba2b30"
     },
     "compose.yaml.sha256": {
       "url": "https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.5/deploy/compose.yaml.sha256",
-      "sha256": "5ec7a92b496142b7955837ad5bf4e6fffb69c49d4d6182c55ba32f33a6a12087"
+      "sha256": "7e30f1936d84ffe5ecec67ff572b8e751cda077a0bb68c974adb5c42541cacf3"
     },
     "install.sh": {
       "url": "https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.5/deploy/install.sh",
-      "sha256": "dcad93621ff5a24aa6cbfaeb7c8c0d809b2e6be14b4972bb6f82d5a8db08ab34"
+      "sha256": "b7212ccd0c269053ec59b359cb5d54a40f6512ec9e50fd980fcae578d3684fa7"
     },
     "SKILL.md": {
       "url": "https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.5/skills/dataagent-deploy/SKILL.md",
-      "sha256": "2a6c73aa0775f83f114086ecd82f1db48671ac8468c91632766e6fc6c0a83e6d"
+      "sha256": "bc78d76286225846eaa6421595cc584652c448922785cb91556d096b070880ab"
     }
   }
 }

@@ -3,7 +3,6 @@ import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { createStandaloneServer } from "/app/dist/server/standalone.js";
-import { setupEmbedding } from "/app/dist/setup-embedding.mjs";
 import { authorizationToken } from "/app/dist/node_modules/@nocobase/app-plugin-authorization/dist/server/index.js";
 import {
   embeddingServicesToken,
@@ -90,7 +89,6 @@ try {
       key(),
     );
   await save(null);
-  await setupEmbedding(app);
   assert.equal((await concepts.view(owner)).model, null);
   const other = await services.create(owner, key(), {
     title: "Smoke Enterprise",
@@ -99,7 +97,6 @@ try {
     models: [{ kind: "embedding", value: model, dimensions: 512 }],
   });
   await save({ modelService: other.name, model });
-  await setupEmbedding(app);
   assert.equal((await concepts.view(owner)).model.modelService, other.name);
   assert.equal((await services.list(owner)).length, 2);
   console.log(

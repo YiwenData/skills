@@ -1,25 +1,27 @@
-// Source-free quickstarts on the pinned legacy image must embed the same
-// initializer the default DataAgent image and development server use.
 import { strict as assert } from "node:assert";
 import { hash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 process.chdir(fileURLToPath(new URL("..", import.meta.url)));
 const read = (path) => readFileSync(path, "utf8");
-const setup =
-  (process.env.DATAAGENT_ROOT || "../dataagent3") + "/scripts/docker/setup/";
 const compose = read("deploy/compose.yaml");
-for (const [name, source] of [
-  ["setup.html", "setup.html"],
-  ["setup-server.mjs", "server.mjs"],
-]) {
+assert.doesNotMatch(
+  compose,
+  /setup-link|setup-code|setup-embedding|setup-server|setup\.html|admin\.json|initialAdmin|needs_admin/,
+);
+assert.match(compose, /EMBEDDING_BASE_URL: http:\/\/embedding:8080\/v1/);
+assert.match(compose, /EMBEDDING_MODEL: bge-small-zh-v1\.5/);
+assert.match(compose, /EMBEDDING_DIMENSIONS: "512"/);
+assert.match(compose, /embedding: \{condition: service_healthy\}/);
+assert.doesNotMatch(read("deploy/install.sh"), /setup-link|needs_admin/);
+for (const name of ["bootstrap.mjs", "start.mjs", "init.sh"]) {
   const body = compose.split("  " + name + ":\n    content: |\n")[1];
   assert.ok(body);
   const embedded = body
     .split(/\n  [^ ]/)[0]
     .replace(/^      /gm, "")
     .replaceAll("$$", "$");
-  assert.equal(embedded.trimEnd(), read(setup + source).trimEnd());
+  assert.equal(embedded.trimEnd(), read("src/" + name).trimEnd());
 }
 const { version, files } = JSON.parse(read("deploy/version.json"));
 for (const { url, sha256 } of Object.values(files)) {
@@ -31,5 +33,5 @@ assert.ok(
   ),
 );
 console.log(
-  "PASS: shared setup assets, Compose escaping and release checksums",
+  "PASS: application-owned initialization, Compose escaping and release checksums",
 );

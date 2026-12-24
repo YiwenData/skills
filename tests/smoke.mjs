@@ -48,13 +48,7 @@ async function ready() {
       "",
       false,
     );
-    if (
-      probe.status === 0 &&
-      state() === "web_ready" &&
-      app("-e", 'console.log(!require("/settings/admin.json").password)') ===
-        "true"
-    )
-      return;
+    if (probe.status === 0 && state() === "web_ready") return;
     await sleep(2000);
   }
   throw Error("Application or worker did not become ready");
@@ -67,14 +61,19 @@ function verifyCache() {
   );
   console.log(result.stdout.trim());
 }
-const post = async (code, address = origin) =>
-  (
-    await fetch("http://127.0.0.1:" + port + "/setup", {
+const credentials = { username: "admin", password: "admin123" };
+async function signIn() {
+  const res = await fetch(
+    "http://127.0.0.1:" + port + "/api/auth/sign-in/username",
+    {
       method: "POST",
-      headers: { origin: address, "content-type": "application/json" },
-      body: JSON.stringify({ code }),
-    })
-  ).status;
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify(credentials),
+    },
+  );
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).user.username, "admin");
+}
 try {
   const compose = JSON.parse(run(["config", "--format", "json"]).stdout);
   assert.ok(!compose.services.embedding.ports?.length);
@@ -89,8 +88,7 @@ try {
   assert.equal(Number(compose.services.redis.mem_limit), 384 * 1024 * 1024);
   const up = offline ? ["up", "-d", "--pull", "never"] : ["up", "-d"];
   run(up);
-  for (let i = 0; i < 20 && state() !== "needs_admin"; i++) await sleep(500);
-  assert.equal(state(), "needs_admin");
+  await ready();
   assert.match(run(["port", "dataagent", "13000"]).stdout, /^127\.0\.0\.1:/);
   assert.equal(
     sql("select count(*) from pg_extension where extname='vector'"),
@@ -103,55 +101,15 @@ try {
     "f|f",
   );
   assert.match(exec("redis", "redis-cli", "ping"), /NOAUTH/);
-  const code = exec("dataagent", "cat", "/run/yiwen/setup-code");
-  const linkCommand = [
-    "exec",
-    "-T",
-    "dataagent",
-    "node",
-    "/start.mjs",
-    "--setup-link",
-  ];
-  const link = run(linkCommand).stdout.trim();
-  assert.ok(link === origin + "/#setup=" + code);
-  assert.ok(!app("/start.mjs", "--status").includes(code));
-  const preview = await fetch(link);
-  assert.equal(preview.status, 200);
-  assert.ok(!(await preview.text()).includes(code));
-  assert.ok(run(linkCommand).stdout.trim() === link);
-  assert.equal(await post("invalid"), 403);
-  assert.equal(await post(code, "https://invalid.example"), 403);
-  assert.equal(await post(code), 422);
-  console.log(
-    "PASS: loopback, isolated database roles, setup code and input checks",
-  );
-  const password = randomBytes(24).toString("hex");
-  const credentials = JSON.stringify({
-    username: "sample_admin",
-    email: "admin@example.com",
-    password,
-  });
-  const submit = [
-    "exec",
-    "-T",
-    "dataagent",
-    "node",
-    "/start.mjs",
-    "--admin-stdin",
-  ];
+  assert.equal(sql('select username from "user"'), "admin");
+  await signIn();
   if (process.env.BROWSER_TEST) {
-    const { createAdmin } = await import("./setup-browser.mjs");
-    await createAdmin(link, JSON.parse(credentials));
-  } else run(submit, credentials);
-  const claimed = run(linkCommand, "", false);
-  assert.notEqual(claimed.status, 0);
-  assert.ok(!claimed.stdout.includes(code));
-  await ready();
-  assert.notEqual(run(submit, credentials, false).status, 0);
-  assert.equal(sql('select username from "user"'), "sample_admin");
+    const { verifyLogin } = await import("./setup-browser.mjs");
+    await verifyLogin(origin, credentials);
+  }
   verifyCache();
   const logs = run(["logs", "--no-color"]).stdout;
-  assert.ok(!logs.includes(password) && !logs.includes(code));
+  assert.ok(!logs.includes(credentials.password));
   const redisSecret = exec("dataagent", "cat", "/settings/redis");
   assert.ok(
     !logs.includes(redisSecret) &&
@@ -162,12 +120,14 @@ try {
       "dataagent",
       "sh",
       "-c",
-      "test ! -f /run/yiwen/setup-code && test ! -e /pg-auth && echo ok",
+      "test ! -f /settings/admin.json && test ! -e /pg-auth && echo ok",
     ),
     "ok",
   );
   assert.ok(
-    !exec("dataagent", "cat", "/run/yiwen/config.yml").includes(password),
+    !exec("dataagent", "cat", "/run/yiwen/config.yml").includes(
+      credentials.password,
+    ),
   );
   app("/app/dist/cli/index.js", "config", "check");
   console.log(
@@ -196,8 +156,8 @@ try {
   );
   run([...up, "--force-recreate"]);
   await ready();
-  assert.equal(sql('select username from "user"'), "sample_admin");
-  assert.notEqual(run(linkCommand, "", false).status, 0);
+  assert.equal(sql('select username from "user"'), "admin");
+  await signIn();
   assert.ok(
     before ===
       exec(

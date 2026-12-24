@@ -2,25 +2,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 process.chdir(fileURLToPath(new URL("..", import.meta.url)));
-// These are the only two redistributable setup assets. No checkout or
-// download of the application is needed on the target host.
-const setup =
-  (process.env.DATAAGENT_ROOT || "../dataagent3") + "/scripts/docker/setup/";
-const read = (name) => {
-  if (name === "setup-server.mjs")
-    return readFileSync(setup + "server.mjs", "utf8");
-  if (name === "setup.html") return readFileSync(setup + name, "utf8");
-  return readFileSync("src/" + name, "utf8");
-};
+const read = (name) => readFileSync("src/" + name, "utf8");
 let compose = read("compose.in");
-for (const file of [
-  "bootstrap.mjs",
-  "init.sh",
-  "start.mjs",
-  "setup-server.mjs",
-  "setup.html",
-  "setup-embedding.mjs",
-]) {
+for (const file of ["bootstrap.mjs", "init.sh", "start.mjs"]) {
   // Escape Compose interpolation in embedded scripts, not in the template.
   const body = read(file)
     .trimEnd()

@@ -6,7 +6,7 @@ Deploy an independent database Q&A service for your team. This repository distri
 
 PostgreSQL with pgvector and a private Redis instance are included. Credentials are generated automatically. Redis caches eligible semantic query results, not chat history. It has no published port, a 256 MiB cache budget and a 384 MiB container limit. Redis restarts with an empty cache.
 
-**Unreleased candidate preview.5 only:** Initial administrator setup enables **Yiwen Local Embedding** (BGE-small-zh-v1.5, 512 dimensions) for business concept retrieval. It runs on CPU with bundled weights, a private network, no published ports and limits of one CPU and 512 MiB. No GPU, external embedding service or API key is needed. It is not a chat model. See [model and image details](embedding/README.md).
+**Unreleased candidate preview.5 only:** The application automatically enables **Yiwen Local Embedding** (BGE-small-zh-v1.5, 512 dimensions) for business concept retrieval. It runs on CPU with bundled weights, a private network, no published ports and limits of one CPU and 512 MiB. No GPU, external embedding service or API key is needed. It is not a chat model. See [model and image details](embedding/README.md).
 
 ## Agent-assisted installation
 
@@ -29,18 +29,12 @@ docker compose up -d
 
 Alternatively, review and run [install.sh](https://github.com/YiwenData/skills/blob/v0.1.0-preview.4/deploy/install.sh) from a writable parent directory. It checks the Compose digest and creates `./yiwen-dataagent`. It does not provision system packages or upgrade existing deployments.
 
-Open the private **Create administrator** link from your agent or interactive installer. For a remote machine, first run `ssh -N -L 13000:127.0.0.1:13000 HOST` locally. To retrieve the link yourself (including after manual Compose installation), run in a private terminal in the deployment folder:
+For a remote machine, first run `ssh -N -L 13000:127.0.0.1:13000 HOST` locally. For preview.4, follow the [published first-login instructions](https://github.com/YiwenData/skills/blob/v0.1.0-preview.4/README.en.md). For the preview.5 candidate, open `http://localhost:13000/` and sign in as `admin` with `admin123`. Change this public password under **profile menu → Personal settings → Account & security → Change password** before allowing network access. Restarting will not reset an existing account.
 
-```sh
-docker compose exec -T dataagent node /start.mjs --setup-link
-```
+Configure your enterprise chat model, connect a scoped read-only database and explicitly assign access to your users. See [verification and handoff](skills/dataagent-deploy/SKILL.md#first-administrator-and-handoff).
 
-Enter your username, email and password in the browser. Never share the link or give the agent your password. There is no expiry timer. Opening the link does not consume it; the first accepted submission does. You can refresh the same tab before submitting without reopening the link. After an application restart, retrieve the new link. If a client truncates the link, open `http://localhost:13000/` and manually enter the code from `docker compose exec dataagent cat /run/yiwen/setup-code`. Status and JSON output omit the credential.
-
-Initial passwords are temporarily staged until initial setup succeeds. Then sign in, configure your enterprise chat model, optionally configure an embedding service, connect a scoped read-only database and explicitly assign access to your users.
-
-See [verification and unattended setup](skills/dataagent-deploy/SKILL.md#first-administrator-and-handoff). A healthy setup page does **not** indicate a configured Q&A system. Stop with `docker compose stop` and resume with `docker compose up -d` in the same directory. Back up the deployment files and all five volumes consistently: `settings`, `pg-auth`, `redis-auth`, `postgres-data`, `storage`. The Redis volume contains authentication settings only. Protect backups and keys. Do not delete volumes, reinitialize missing keys or use this quickstart to upgrade another deployment.
+Stop with `docker compose stop` and resume with `docker compose up -d` in the same directory. Back up the deployment files and all five volumes consistently: `settings`, `pg-auth`, `redis-auth`, `postgres-data`, `storage`. The Redis volume contains authentication settings only. Protect backups and keys. Do not delete volumes, reinitialize missing keys or use this quickstart to upgrade another deployment.
 
 Before team access, configure an HTTPS reverse proxy with WebSocket and streaming support. Set `DATAAGENT_ORIGIN` to the external HTTPS origin without a path or final slash in the deployment directory's `.env`, then recreate the app container. Do not expose PostgreSQL or Redis.
 
-Maintainers: set `DATAAGENT_ROOT` to the DataAgent checkout (default `../dataagent3`) before `node src/build.mjs`. The candidate Compose embeds the same setup server and page as the image for legacy image support. Installers need no source checkout.
+Maintainers: replace the current `x-app` digest in `src/compose.in` with a build that includes application-owned first-login and embedding initialization before running `node src/build.mjs` and `node tests/smoke.mjs`. Do not publish the candidate with the old pin.

@@ -95,6 +95,9 @@ services:
       APP_CONFIG_FILE: /run/yiwen/config.yml
       APP_PUBLIC_ORIGIN: ${DATAAGENT_ORIGIN:-http://localhost:${DATAAGENT_PORT:-13000}}
       APP_BASE_PATH: /
+      EMBEDDING_BASE_URL: http://embedding:8080/v1
+      EMBEDDING_MODEL: bge-small-zh-v1.5
+      EMBEDDING_DIMENSIONS: "512"
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
       - settings:/settings
@@ -103,13 +106,9 @@ services:
       - /run/yiwen:uid=1000,gid=1000,mode=0700
     configs:
       - start.mjs
-      - setup-server.mjs
-      - setup.html
-      - source: setup-embedding.mjs
-        target: /app/dist/setup-embedding.mjs
     command: [node, /start.mjs]
     healthcheck:
-      test: [CMD, node, /start.mjs, --health]
+      test: [CMD, node, /app/dist/docker/healthcheck.mjs]
       interval: 15s
       timeout: 8s
       start_period: 120s

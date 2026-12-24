@@ -1,6 +1,6 @@
 ---
 name: dataagent-deploy
-description: Install Yiwen DataAgent (亿问) on a fresh Docker host, guide first administrator setup, or verify an existing quickstart. 用于部署亿问、首次初始化、检查部署状态。Not for upgrading, replacing a live database, or configuring company permissions without approval.
+description: Install Yiwen DataAgent (亿问) on a fresh Docker host, guide first login, or verify an existing quickstart. 用于部署亿问、首次初始化、检查部署状态。Not for upgrading, replacing a live database, or configuring company permissions without approval.
 ---
 
 # Yiwen DataAgent · single-server quickstart
@@ -33,7 +33,7 @@ The above public installation uses **preview.4** (Redis, no bundled Embedding). 
 
 ```sh
 curl -fSL --proto '=https' https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.5/deploy/compose.yaml -o compose.yaml
-printf '%s  compose.yaml\n' '25341220d381ee3b7498457a348d98d0ce9bfe24d83315061ca1e977907967ae' | sha256sum -c -
+printf '%s  compose.yaml\n' '528cdede450d89db720fa2d5ee87e4ed5903a7b5338e07f9ea4de54bcbba2b30' | sha256sum -c -
 ```
 
 Use `shasum -a 256 -c -` instead on macOS. Stop on checksum mismatch; obtain this Skill and Compose from the same reviewed release. Do not bypass TLS or retry with an unverified file. If GitHub is unavailable on the host, transfer the verified file from a trusted workstation. No Node installation on the host is needed.
@@ -42,7 +42,7 @@ If startup fails, inspect `docker compose ps -a` and limited, redacted logs for 
 
 PostgreSQL with pgvector and Redis are included. Verify both are healthy in Compose before handoff. Redis is a private, authenticated semantic query cache (256 MiB maxmemory, 384 MiB container limit). Do not request credentials, publish port 6379, or attach an external Redis. Cache contents are disposable and reset on Redis restart. Earlier previews through preview.3 do not include Redis; do not reinstall them.
 
-On preview.5, also verify the private `embedding` service is healthy. Its image bundles the CPU model (BGE-small-zh-v1.5; 1 CPU and 512 MiB limit). It is automatically selected for business concept retrieval on first administrator setup. Do not ask for an Embedding key, install additional runtimes, expose port 8080 or change an existing selection. The operator can verify **Yiwen Local Embedding** via the system status check after sign-in. This does not supply a chat model.
+On preview.5, also verify the private `embedding` service is healthy. Its image bundles the CPU model (BGE-small-zh-v1.5; 1 CPU and 512 MiB limit). It is automatically selected for business concept retrieval by DataAgent on first startup. Do not ask for an Embedding key, install additional runtimes, expose port 8080 or change an existing selection. The operator can verify **Yiwen Local Embedding** via the system status check after sign-in. This does not supply a chat model.
 
 ## First administrator and handoff
 
@@ -53,21 +53,19 @@ docker compose ps -a
 docker compose exec -T dataagent node /start.mjs --status
 ```
 
-For `needs_admin`, the setup page, **not the business app**, is ready. For this fresh installation, hand off a one-time link:
+For remote installations, have the operator run `ssh -N -L 13000:127.0.0.1:13000 HOST` locally, replacing HOST with the authorized SSH target. Keep the service loopback-only.
 
-1. For remote loopback deployments, first explain or establish an authorized SSH tunnel on the user's computer: `ssh -N -L 13000:127.0.0.1:13000 HOST` (adapt both ports to the installation). Do not replace localhost with the server IP or publish the port.
-2. In a private conversation with the authorized installer, run the command below on the deployment host. Return its output as **one clickable link** labeled “创建管理员账号” (or “Create administrator”). Preserve the exact origin and the entire `#setup=…` fragment. Only deliver it to that operator. Do not open or test the link on their behalf, copy it into logs or reports, or ask for their password.
+- Public preview.4: use the [pinned release's first-login instructions](https://github.com/YiwenData/skills/blob/v0.1.0-preview.4/skills/dataagent-deploy/SKILL.md#first-administrator-and-handoff).
+- Candidate preview.5: **only for a fresh installation with the default administrator**, include the following in the final handoff when Web is ready. Use the operator's language and actual reachable URL. Do not make them search the manual. For an existing installation, tell them to use their current credentials instead. Never request the changed password or reset an account.
 
-   ```sh
-   docker compose exec -T dataagent node /start.mjs --setup-link
-   ```
+  - 登录地址：http://localhost:13000/
+  - 初始用户名：`admin`
+  - 初始密码：`admin123`
+  - 默认密码是公开的。请先点击「右上角头像 → 个人设置 → 账号与安全 → 修改密码」，再开放外部访问。
 
-3. The operator clicks and sets their username, work email and password in the browser. There is no timer. Previewing the link does not consume it. The first accepted submission invalidates it; a restart before setup rotates it. Refreshing the same tab before submission keeps setup active (on preview.2, reopen the original link instead). In a shared or uncertain channel, **do not fetch or post the link**: give the command for the operator's private terminal instead.
+  English menu: **profile menu → Personal settings → Account & security → Change password**.
 
-For older projects (preview.1), do not run the new flag. Direct the operator to open the local URL and privately read the code using `docker compose exec dataagent cat /run/yiwen/setup-code`.
-
-- Alternatively, only if the operator explicitly supplies an approved protected JSON file with fields `username`, `email`, `password`, feed it directly without reading or logging the contents: `docker compose exec -T dataagent node /start.mjs --admin-stdin < "$ADMIN_FILE"`. Never put secrets in prompts, process arguments, source control or reports. Do not reset existing accounts.
-- `starting`: allow migrations to finish; poll with a bounded timeout. `web_ready`: check `docker compose exec -T dataagent node /app/dist/docker/healthcheck.mjs` and `curl -fsS http://localhost:13000/api/healthz` for a successful application response. Check sign-in with the operator. A healthy setup page is not evidence of successful sign-in.
+- `starting`: allow migrations to finish; poll with a bounded timeout. `web_ready`: check `docker compose exec -T dataagent node /app/dist/docker/healthcheck.mjs` and `curl -fsS http://localhost:13000/api/healthz` for a successful application response. Check sign-in with the operator.
 - Ask IT to connect and test their company chat model in Welcome and authorize the intended read-only data source. For team rollout, have IT grant only the agreed resources to explicit accounts. Verify a known answer and a denied query as an ordinary user, not just as administrator. Never assume the installing agent's own model credentials are usable by the product.
 
 Report the host, directory, local URL or tunnel, pinned images, checks completed, and remaining operator tasks. Back up all named volumes (`settings`, `pg-auth`, `redis-auth` from preview.4, `postgres-data`, `storage`) together with a consistent database snapshot and the Compose file before any maintenance. Do not claim a successful business handoff if model, data, or permission checks are pending.

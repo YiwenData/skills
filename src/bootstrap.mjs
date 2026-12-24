@@ -9,6 +9,16 @@ import {
 } from "node:fs";
 import { randomBytes } from "node:crypto";
 
+// Reject an incorrect release pin before creating any instance credentials.
+if (
+  !readFileSync("/app/dist/variables.json", "utf8").includes(
+    '"EMBEDDING_BASE_URL"',
+  )
+)
+  throw new Error(
+    "This installer requires a DataAgent image with built-in Embedding initialization.",
+  );
+
 const app = 1000;
 const pg = 999;
 const redis = 999; // UID in the pinned Alpine image, separate from the Postgres volume.
@@ -69,16 +79,11 @@ if (roots.every((root) => readdirSync(root).length === 0)) {
       "requirepass " + read("/settings/redis") + "\n"
   )
     stop();
-  if (
-    existsSync(storage + "/.yiwen-admin") &&
-    !existsSync("/settings/admin.json")
-  )
-    stop();
   for (const name of ["db", "analytics"]) {
     if (read("/settings/" + name) !== read("/pg-auth/" + name)) stop();
   }
   if (
-    existsSync("/settings/admin.json") &&
+    existsSync(storage + "/yiask/builtin-agent/server-password") &&
     !existsSync("/pg/cluster/PG_VERSION")
   )
     stop();

@@ -2,19 +2,18 @@
 # Yiwen DataAgent | new, loopback-only installation. Never upgrade or delete.
 set -eu
 umask 077
-expected='25341220d381ee3b7498457a348d98d0ce9bfe24d83315061ca1e977907967ae'
+expected='528cdede450d89db720fa2d5ee87e4ed5903a7b5338e07f9ea4de54bcbba2b30'
 project=yiwen-quickstart
 dest=./yiwen-dataagent
 file=
 json=no
-interactive=yes
 fail() { printf '%s\n' "DataAgent: $*" >&2; exit 1; }
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --dir) [ "$#" -ge 2 ] || fail 'Missing directory'; dest=$2; shift 2 ;;
     --compose) [ "$#" -ge 2 ] || fail 'Missing Compose path'; file=$2; shift 2 ;;
     --json) json=yes; shift ;;
-    --non-interactive) interactive=no; shift ;;
+    --non-interactive) shift ;;
     --help) echo 'Usage: sh install.sh [--dir NEW_DIRECTORY] [--compose LOCAL_FILE] [--non-interactive] [--json]'; exit 0 ;;
     *) fail 'Unknown option; run with --help.' ;;
   esac
@@ -64,7 +63,7 @@ n=0
 while [ "$n" -lt 45 ]; do
   if status=$(docker compose --env-file /dev/null -p "$project" -f compose.yaml exec -T dataagent node /start.mjs --status 2>/dev/null); then
     case "$status" in
-      *'"needs_admin"'*|*'"web_ready"'*) break ;;
+      *'"web_ready"'*) break ;;
     esac
   fi
   n=$((n+1))
@@ -75,15 +74,5 @@ if [ "$json" = yes ]; then
   printf '%s\n' "$status"
 else
   printf 'Directory: %s\nURL (local): http://localhost:13000/\n' "$PWD"
-  case "$status" in
-    *'"needs_admin"'*)
-      if [ "$interactive" = yes ] && [ -t 1 ]; then
-        echo 'Private administrator setup link (do not share):'
-        docker compose --env-file /dev/null -p "$project" -f compose.yaml exec -T dataagent node /start.mjs --setup-link
-      else
-        echo 'Get the private administrator setup link in the deployment directory:'
-        echo 'docker compose exec -T dataagent node /start.mjs --setup-link'
-      fi ;;
-    *) echo 'Web ready. Verify sign-in, model and data access separately.' ;;
-  esac
+  echo 'Web ready. Fresh installation: admin / admin123. Change this public password before allowing network access.'
 fi
