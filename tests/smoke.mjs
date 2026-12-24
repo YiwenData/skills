@@ -13,7 +13,9 @@ await new Promise((resolve) => socket.listen(0, "127.0.0.1", resolve));
 const port = socket.address().port;
 await new Promise((resolve) => socket.close(resolve));
 const origin = "http://localhost:" + port;
-const file = fileURLToPath(new URL("../deploy/compose.yaml", import.meta.url));
+const offline = process.argv[2];
+const file =
+  offline || fileURLToPath(new URL("../deploy/compose.yaml", import.meta.url));
 
 function run(args, input = "", required = true) {
   const result = spawnSync(
@@ -75,11 +77,18 @@ const post = async (code, address = origin) =>
   ).status;
 try {
   const compose = JSON.parse(run(["config", "--format", "json"]).stdout);
+  assert.ok(!compose.services.embedding.ports?.length);
+  assert.deepEqual(Object.keys(compose.services.embedding.networks), [
+    "inference",
+  ]);
+  assert.ok(compose.networks.inference.internal);
+  assert.equal(Number(compose.services.embedding.mem_limit), 512 * 1024 * 1024);
   assert.ok(!compose.services.redis.ports?.length);
   assert.deepEqual(Object.keys(compose.services.redis.networks), ["cache"]);
   assert.ok(compose.networks.cache.internal);
   assert.equal(Number(compose.services.redis.mem_limit), 384 * 1024 * 1024);
-  run(["up", "-d"]);
+  const up = offline ? ["up", "-d", "--pull", "never"] : ["up", "-d"];
+  run(up);
   for (let i = 0; i < 20 && state() !== "needs_admin"; i++) await sleep(500);
   assert.equal(state(), "needs_admin");
   assert.match(run(["port", "dataagent", "13000"]).stdout, /^127\.0\.0\.1:/);
@@ -164,6 +173,19 @@ try {
   console.log(
     "PASS: first administrator, credential cleanup, Web, OpenCode, Worker, config",
   );
+  const probe = run(
+    ["exec", "-T", "dataagent", "node", "--input-type=module", "-"],
+    readFileSync(new URL("./embedding.mjs", import.meta.url), "utf8"),
+  );
+  assert.match(probe.stdout, /PASS: CPU inference/);
+  console.log(
+    probe.stdout.split("\n").find((line) => line.startsWith("PASS: CPU")),
+  );
+  const choice = () =>
+    sql(
+      "select value->'model'->>'modelService' from plugin_settings where namespace='yiask' and key='businessConcepts'",
+    );
+  assert.equal(choice(), "smoke-enterprise");
   const before = exec(
     "dataagent",
     "sha256sum",
@@ -172,7 +194,7 @@ try {
     "/settings/db",
     "/settings/analytics",
   );
-  run(["up", "-d", "--force-recreate"]);
+  run([...up, "--force-recreate"]);
   await ready();
   assert.equal(sql('select username from "user"'), "sample_admin");
   assert.notEqual(run(linkCommand, "", false).status, 0);
@@ -188,7 +210,10 @@ try {
       ),
   );
   verifyCache();
-  console.log("PASS: container recreation preserved account and keys");
+  assert.equal(choice(), "smoke-enterprise");
+  console.log(
+    "PASS: container recreation preserved account, keys and enterprise model selection",
+  );
   run(["stop"]);
   run([
     "run",

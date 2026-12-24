@@ -1,0 +1,8 @@
+*
+!LICENSE.model
+!assets.lock
+!assets/
+!assets/*.whl
+!assets/tokenizer.json
+!assets/model_int8.onnx
+!server.py

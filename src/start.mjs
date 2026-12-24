@@ -1,4 +1,5 @@
 // Single-instance installer. Only the application's normal initialAdmin seed creates users.
+import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import {
@@ -177,16 +178,16 @@ async function start() {
   process.env.YIASK_ANALYTICS_PASSWORD = read("/settings/analytics");
   save(configFile, config);
   if (admin.password) {
-    // Preserve pending credentials across an interrupted seed, never as a permanent default.
-    const timer = setInterval(async () => {
-      if (!(await live("/api/healthz", true))) return;
-      clearInterval(timer);
-      delete admin.password;
-      save(adminFile, admin);
-      config.users.initialAdmin.password = random();
-      save(configFile, config);
-    }, 2000);
-    timer.unref();
+    execFileSync(process.execPath, ["/app/dist/setup-embedding.mjs"], {
+      stdio: "inherit",
+      timeout: 180000,
+    });
+    // The preflight has now verified the seeded account. Do not keep the
+    // initial password during normal operation or wait for the Web listener.
+    delete admin.password;
+    save(adminFile, admin);
+    config.users.initialAdmin.password = random();
+    save(configFile, config);
   }
   await import("/app/dist/docker/entrypoint.mjs");
 }

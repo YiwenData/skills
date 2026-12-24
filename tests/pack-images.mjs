@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { archive } from "../scripts/pack-images.mjs";
+
+const compose = readFileSync(
+  new URL("../deploy/compose.yaml", import.meta.url),
+  "utf8",
+);
+const [app, pg, redis, embedding] = compose.match(
+  /[\w/.-]+@sha256:[a-f0-9]{64}/g,
+);
+for (const arch of ["amd64", "arm64"]) {
+  const pack = (service, pin, version = "3.0.0-alpha.1") =>
+    archive(service, pin, version, arch);
+  const suffix = "-" + arch + ".tar.gz";
+  assert.equal(pack("dataagent", app).file, "dataagent-3.0.0-alpha.1" + suffix);
+  assert.equal(
+    pack("dataagent", app, "3.1.0").file,
+    "dataagent-3.1.0" + suffix,
+  );
+  for (const [service, pin, label] of [
+    ["postgres", pg, "pgvector-pg17-trixie"],
+    ["redis", redis, "redis-7.4-alpine"],
+    ["embedding", embedding, "embedding-bge-small-zh-v1.5-int8-1"],
+  ]) {
+    const item = pack(service, pin);
+    assert.equal(item.file, label + suffix);
+    assert.deepEqual(pack(service, pin, "3.1.0"), item);
+    assert.ok(item.image.includes(":" + item.tag + "-" + arch + "-"));
+  }
+  assert.throws(() => pack("dataagent", app, "../../bad"), /Invalid DataAgent/);
+  assert.throws(() => pack("dataagent", "app:latest"), /Missing digest/);
+  assert.throws(
+    () => pack("redis", "redis@sha256:" + "0".repeat(64)),
+    /release tag/,
+  );
+}
+assert.throws(() => archive("dataagent", app, "3.0.0", "x86"), /amd64/);
+console.log(
+  "PASS: versioned DataAgent and dependency archives for both Linux architectures",
+);

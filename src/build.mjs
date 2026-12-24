@@ -4,7 +4,13 @@ import { fileURLToPath } from "node:url";
 process.chdir(fileURLToPath(new URL("..", import.meta.url)));
 const read = (name) => readFileSync("src/" + name, "utf8");
 let compose = read("compose.in");
-for (const file of ["bootstrap.mjs", "init.sh", "start.mjs", "setup.html"]) {
+for (const file of [
+  "bootstrap.mjs",
+  "init.sh",
+  "start.mjs",
+  "setup.html",
+  "setup-embedding.mjs",
+]) {
   // Escape Compose interpolation in embedded scripts, not in the template.
   const body = read(file)
     .trimEnd()
@@ -33,7 +39,7 @@ writeFileSync(
     "'" + hash + "' | sha256sum",
   ),
 );
-const version = "v0.1.0-preview.4";
+const version = "v0.1.0-preview.5";
 const artifacts = {
   "compose.yaml": "deploy/compose.yaml",
   "compose.yaml.sha256": "deploy/compose.yaml.sha256",
