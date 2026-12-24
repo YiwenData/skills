@@ -1,0 +1,209 @@
+// Exercise the real POSIX installer, tar and SHA tools without a daemon or network.
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { hash } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const root = mkdtempSync(join(tmpdir(), "dataagent oss "));
+const file = (name) => join(root, name);
+const read = (name) => readFileSync(file(name), "utf8");
+const write = (name, data) => writeFileSync(file(name), data, { mode: 0o700 });
+const names = ["app", "pg", "redis", "embedding"];
+const sha = (value) => hash("sha256", value);
+const installer = readFileSync(
+  new URL("../deploy/install.sh", import.meta.url),
+  "utf8",
+);
+
+try {
+  mkdirSync(file("blobs/sha256"), { recursive: true });
+  write("compose.yaml", "services: {}");
+  const pins = names.map((name) => {
+    const config = JSON.stringify({ name });
+    const blob = "blobs/sha256/" + sha(config);
+    write(blob, config);
+    write("manifest.json", JSON.stringify([{ Config: blob }]));
+    write(name + ".id", "sha256:" + sha(config));
+    const archive = name + ".tar.gz";
+    execFileSync("tar", ["-czf", archive, "manifest.json", blob], {
+      cwd: root,
+    });
+    const data = readFileSync(file(archive));
+    return [archive, sha(data), name, read(name + ".id"), data.length].join(
+      " ",
+    );
+  });
+  write(
+    "install.sh",
+    installer.replace(
+      /# BEGIN generated OSS pins[\s\S]*?# END generated OSS pins/,
+      "oss_compose=compose.yaml\noss_hash=" +
+        sha(read("compose.yaml")) +
+        "\narchives='" +
+        pins.join("\n") +
+        "'",
+    ),
+  );
+
+  write(
+    "curl",
+    `#!/bin/sh
+set -eu
+mode=full
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    https:*) name=$(basename "$1") ;;
+    -o) shift; out=$1 ;;
+    -C) shift; test "$1" = -; mode=resume ;;
+  esac
+  shift
+done
+if [ "$name" = compose.yaml ]; then cp "$name" "$out"; exit; fi
+if [ "$SCENARIO" = cancel ]; then
+  trap 'echo "stopped $name" >> events; exit 1' TERM
+  echo "$mode $name" >> events
+  n=0
+  while [ "$n" -lt 80 ]; do n=$((n+1)); sleep 0.05; done
+  exit 28
+fi
+echo "$mode $name" >> events
+if [ "$SCENARIO" = interrupt ]; then
+  # No transfer can finish until all four workers have started.
+  touch "$name.started"
+  n=0
+  while [ "$(ls *.started | wc -l)" -lt 4 ]; do
+    n=$((n+1)); [ "$n" -lt 100 ] || exit 28
+    sleep 0.03
+  done
+  if [ "$name" = app.tar.gz ]; then head -c 32 "$name" > "$out"; exit 18; fi
+fi
+if [ "$mode" = resume ]; then
+  test "$(wc -c < "$out")" -eq 32
+  if [ "$SCENARIO" = noRange ]; then exit 33; fi
+  tail -c +33 "$name" >> "$out"
+else
+  cp "$name" "$out"
+fi
+if [ "$SCENARIO" = corrupt ] && [ "$name" = embedding.tar.gz ]; then echo bad > "$out"; fi
+echo "done $name" >> events
+`,
+  );
+  write(
+    "docker",
+    `#!/bin/sh
+set -eu
+case "$*" in
+  'info --format '*) echo linux/amd64 ;;
+  'compose '*config*) echo verify >> events ;;
+  'compose '*--status) echo '{"status":"web_ready"}' ;;
+  'image inspect '*)
+    for image do :; done
+    test -f "$image.loaded" || exit 1
+    cat "$image.id" ;;
+  'image load '*)
+    image=$(basename "$4" .tar.gz)
+    mkdir importing
+    echo "load $image" >> events
+    touch "$image.loaded"
+    rmdir importing ;;
+esac
+`,
+  );
+
+  function run(scenario, source = "oss") {
+    write("events", "");
+    const result = spawnSync(
+      "sh",
+      ["install.sh", "--source", source, "--json"],
+      {
+        cwd: root,
+        timeout: 15000,
+        encoding: "utf8",
+        env: { PATH: root + ":" + process.env.PATH, SCENARIO: scenario },
+      },
+    );
+    assert.ifError(result.error);
+    const success = ["resume", "noRange"].includes(scenario);
+    assert.equal(result.status, success ? 0 : 1, result.stderr);
+    const events = read("events").trim().split("\n");
+    if (!success) assert.doesNotMatch(read("events"), /load /);
+    return { events, stderr: result.stderr };
+  }
+
+  const cache = "yiwen-dataagent/.download";
+  const loads = names.map((name) => "load " + name);
+  for (const mode of ["resume", "noRange"]) {
+    const initial = run("interrupt");
+    assert.equal(initial.events.filter((s) => s.startsWith("done ")).length, 3);
+    assert.ok(!initial.events.includes("verify"));
+    assert.equal(readFileSync(file(cache + "/images/app.tar.gz")).length, 32);
+    const retry = run(mode, "auto");
+    assert.deepEqual(retry.events, [
+      "resume app.tar.gz",
+      ...(mode === "noRange" ? ["full app.tar.gz"] : []),
+      "done app.tar.gz",
+      "verify",
+      ...loads,
+    ]);
+    assert.ok(!existsSync(file(cache)));
+    rmSync(file("yiwen-dataagent"), { recursive: true });
+    for (const name of names) {
+      rmSync(file(name + ".loaded"));
+      rmSync(file(name + ".tar.gz.started"));
+    }
+  }
+  // Simulate an agent cancelling just the parent shell, not its process group.
+  write("events", "");
+  const cancelled = spawnSync(
+    "sh",
+    [
+      "-c",
+      `
+    sh install.sh --source oss &
+    parent=$!
+    n=0
+    while [ "$(wc -l < events)" -lt 4 ] && [ "$n" -lt 100 ]; do
+      sleep 0.03; n=$((n+1))
+    done
+    kill -TERM "$parent"
+    wait "$parent"
+  `,
+    ],
+    {
+      cwd: root,
+      timeout: 10000,
+      encoding: "utf8",
+      env: { PATH: root + ":" + process.env.PATH, SCENARIO: "cancel" },
+    },
+  );
+  assert.equal(cancelled.status, 1, cancelled.stderr);
+  assert.equal(read("events").match(/^stopped /gm)?.length, 4, read("events"));
+  assert.ok(existsSync(file(cache)));
+  const corrupt = run("corrupt");
+  assert.match(corrupt.stderr, /OSS checksum mismatch: embedding/);
+  assert.equal(corrupt.events.at(-1), "verify");
+  assert.equal(corrupt.events.filter((s) => s.startsWith("done ")).length, 4);
+  // Even a valid archive checksum cannot bypass the last content digest check.
+  write(
+    "install.sh",
+    read("install.sh").replace(read("embedding.id"), read("pg.id")),
+  );
+  assert.match(
+    run("wrongId").stderr,
+    /Image content digest mismatch: embedding/,
+  );
+  console.log(
+    "PASS: parallel OSS transfers, resume, Range fallback, verification gate and ordered imports",
+  );
+} finally {
+  rmSync(root, { recursive: true, force: true });
+}

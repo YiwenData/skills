@@ -24,7 +24,10 @@ export function ossPins(compose, manifests) {
       assert.match(item.id, /^sha256:[0-9a-f]{64}$/);
       assert.match(item.sha256, /^[0-9a-f]{64}$/);
       offline = offline.replaceAll(item.source, item.image);
-      records.push([item.file, item.sha256, item.image, item.id].join(" "));
+      assert.ok(Number.isSafeInteger(item.bytes) && item.bytes > 0);
+      records.push(
+        [item.file, item.sha256, item.image, item.id, item.bytes].join(" "),
+      );
     }
     assert.ok(!offline.includes("@sha256:"));
     assert.equal(

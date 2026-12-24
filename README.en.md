@@ -1,14 +1,14 @@
 # DataAgent deployment skill
 
-[简体中文](README.md) · [Agent instructions](skills/dataagent-deploy/SKILL.md) · [Docker Compose](https://github.com/YiwenData/skills/blob/v0.1.0-preview.6/deploy/compose.yaml)
+[简体中文](README.md) · [Agent instructions](skills/dataagent-deploy/SKILL.md) · [Docker Compose](https://github.com/YiwenData/skills/blob/v0.1.0-preview.9/deploy/compose.yaml)
 
-Deploy an independent database Q&A service for your team. This repository distributes installation tools, not the application source. **v0.1.0-preview.6 is for new, isolated trials only**; it pins preview images by digest. The free edition supports three enabled people including the administrator without a license key. Bring your own chat model and inference credits. Local embedding is included.
+Deploy an independent database Q&A service for your team. This repository distributes installation tools, not the application source. **v0.1.0-preview.9 is for new, isolated trials only**; it pins preview images by digest. The free edition supports three enabled people including the administrator without a license key. Bring your own chat model and inference credits. Local embedding is included.
 
 PostgreSQL with pgvector and a private Redis instance are included. Credentials are generated automatically. Redis caches eligible semantic query results, not chat history. It has no published port, a 256 MiB cache budget and a 384 MiB container limit. Redis restarts with an empty cache.
 
 The application automatically enables **DataAgent Local Embedding** (BGE-small-zh-v1.5, 512 dimensions) for business concept retrieval. It runs on CPU with bundled weights, a private network, no published ports and limits of one CPU and 512 MiB. No GPU, external embedding service or API key is needed. It is not a chat model. See [model and image details](embedding/README.md).
 
-The Skill and installer try Docker Hub first and automatically use the matching OSS bundle on connection failures or rate limits. Raw Compose alone does not switch sources. If GitHub is blocked, transfer the verified installer and run `sh install.sh --source oss`. Use `--source hub` to disable fallback. OSS requires no credentials. Never bypass a checksum failure; obtain an installer matching the current mirror.
+The Skill and installer try Docker Hub first and automatically use the matching OSS bundle on connection failures or rate limits. Raw Compose alone does not switch sources. If GitHub is blocked, transfer the verified installer and run `sh install.sh --source oss`. Use `--source hub` to disable fallback. OSS requires no credentials. The installer downloads four packages in parallel, verifies all checksums and image contents, then imports images one at a time. After an interrupted download, keep `.download` and rerun the same command from the same directory. Never bypass a checksum failure; obtain an installer matching the current mirror.
 
 ## Agent-assisted installation
 
@@ -24,16 +24,16 @@ This installs the skill, not the application. Alternatively, provide the [raw Sk
 
 ## Standalone installation
 
-Use Linux containers on amd64 or arm64 and Docker Compose with inline configurations (2.23.1+). Check that no existing `yiwen-quickstart` project or volumes exist. In a fresh directory, download and inspect the [Compose file](https://github.com/YiwenData/skills/blob/v0.1.0-preview.6/deploy/compose.yaml), verify its [checksum](https://github.com/YiwenData/skills/blob/v0.1.0-preview.6/deploy/compose.yaml.sha256), then start:
+Use Linux containers on amd64 or arm64 and Docker Compose with inline configurations (2.23.1+). Check that no existing `yiwen-quickstart` project or volumes exist. In a fresh directory, download and inspect the [Compose file](https://github.com/YiwenData/skills/blob/v0.1.0-preview.9/deploy/compose.yaml), verify its [checksum](https://github.com/YiwenData/skills/blob/v0.1.0-preview.9/deploy/compose.yaml.sha256), then start:
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.6/deploy/compose.yaml &&
-curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.6/deploy/compose.yaml.sha256 &&
+curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.9/deploy/compose.yaml &&
+curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.9/deploy/compose.yaml.sha256 &&
 (if command -v sha256sum >/dev/null; then sha256sum -c compose.yaml.sha256; else shasum -a 256 -c compose.yaml.sha256; fi) &&
 docker compose up -d
 ```
 
-Alternatively, review and run [install.sh](https://github.com/YiwenData/skills/blob/v0.1.0-preview.6/deploy/install.sh) from a writable parent directory. It checks the Compose and image digests and creates `./yiwen-dataagent`. The script does not provision system packages; an agent may install missing Docker or Compose before running it. It never upgrades existing deployments.
+Alternatively, review and run [install.sh](https://github.com/YiwenData/skills/blob/v0.1.0-preview.9/deploy/install.sh) from a writable parent directory. It checks the Compose and image digests and creates `./yiwen-dataagent`. The script does not provision system packages; an agent may install missing Docker or Compose before running it. It never upgrades existing deployments.
 
 For a remote machine, first run `ssh -N -L 13000:127.0.0.1:13000 HOST` locally. Open `http://localhost:13000/` and sign in as `admin` with `admin123`. Change this public password under **profile menu → Personal settings → Account & security → Change password** before allowing network access. Restarting will not reset an existing account.
 

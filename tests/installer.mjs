@@ -26,8 +26,8 @@ assert.ok(installer.includes("Image content digest mismatch"));
 assert.ok(installer.includes("Loaded image content does not match"));
 assert.ok(installer.includes('docker image save "$image" -o "$verify_tar"'));
 assert.ok(installer.includes("--retry-connrefused"));
-assert.ok(installer.includes("-C - \"$oss/$1\""));
-assert.ok(installer.includes("download_image \"$name\" \"$sum\""));
+assert.ok(installer.includes('oss_transfer "$@" -C -'));
+assert.ok(installer.includes('download_image "$name" "$bytes" &'));
 assert.ok(installer.includes("for pid in $pids; do"));
 assert.ok(installer.includes("verifying all downloaded image packages"));
 assert.ok(installer.includes("importing verified images"));
@@ -43,3 +43,5 @@ assert.ok(!/ossutil|ALIBABA_CLOUD|ACCESS_KEY/.test(installer));
 console.log(
   "PASS: installer source selection, fallback and immutable OSS pins",
 );
+
+await import("./installer-oss.mjs");

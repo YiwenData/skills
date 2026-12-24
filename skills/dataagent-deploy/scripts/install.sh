@@ -50,17 +50,17 @@ case "$arch" in
   amd64)
     oss_compose='compose-3.0.0-alpha.1-amd64.yaml'
     oss_hash='8f2b7b3f774210ccf9537f70b11038af56baa9a285d234b3bd3df3ba0738ec06'
-    archives='dataagent-3.0.0-alpha.1-amd64.tar.gz c1d6be3e17450c5a7e7c24fb95892ab9958dcc3f5967d5002004c01e31f4e78a dataagent-offline/dataagent:3.0.0-alpha.1-amd64-108a6ebcd3a6 sha256:b6e5fc23df2f471a42c6a916a5a15d10c0d5204584be87a17879989034d1badb
-pgvector-pg17-trixie-amd64.tar.gz 36cc0fa91673c43c5ff8f8e3b845fea50c334dfddae834336029ba7140527937 dataagent-offline/pgvector:pg17-trixie-amd64-5b07d56d9dff sha256:25a59eecd5c6c754984ff5d2517a951d08a6d26911992e8a0579ac276a42b18d
-redis-7.4-alpine-amd64.tar.gz 0c2a9dea30c53d3067ebcafff0c2d44db9ca3fc7a2b63f89c0dfe7fec01db57b dataagent-offline/redis:7.4-alpine-amd64-7f7d30b7fdd0 sha256:bb8953020f6597e47d5d699a9910a25d77a69608dbd58e0f722940598ed85fc0
-embedding-bge-small-zh-v1.5-int8-1-amd64.tar.gz 69bc1dd8e9da2352eb73e67ebd098f3745dae8523775d37fb6c2e923ee8ef7d9 dataagent-offline/embedding:embedding-bge-small-zh-v1.5-int8-1-amd64-4b02443f17ee sha256:28fa09cf77520fe3e45739dd76fe864b864d280626bd826764a55e88bdcc5aa8' ;;
+    archives='dataagent-3.0.0-alpha.1-amd64.tar.gz c1d6be3e17450c5a7e7c24fb95892ab9958dcc3f5967d5002004c01e31f4e78a dataagent-offline/dataagent:3.0.0-alpha.1-amd64-108a6ebcd3a6 sha256:b6e5fc23df2f471a42c6a916a5a15d10c0d5204584be87a17879989034d1badb 1496700154
+pgvector-pg17-trixie-amd64.tar.gz 36cc0fa91673c43c5ff8f8e3b845fea50c334dfddae834336029ba7140527937 dataagent-offline/pgvector:pg17-trixie-amd64-5b07d56d9dff sha256:25a59eecd5c6c754984ff5d2517a951d08a6d26911992e8a0579ac276a42b18d 187689866
+redis-7.4-alpine-amd64.tar.gz 0c2a9dea30c53d3067ebcafff0c2d44db9ca3fc7a2b63f89c0dfe7fec01db57b dataagent-offline/redis:7.4-alpine-amd64-7f7d30b7fdd0 sha256:bb8953020f6597e47d5d699a9910a25d77a69608dbd58e0f722940598ed85fc0 17442561
+embedding-bge-small-zh-v1.5-int8-1-amd64.tar.gz 69bc1dd8e9da2352eb73e67ebd098f3745dae8523775d37fb6c2e923ee8ef7d9 dataagent-offline/embedding:embedding-bge-small-zh-v1.5-int8-1-amd64-4b02443f17ee sha256:28fa09cf77520fe3e45739dd76fe864b864d280626bd826764a55e88bdcc5aa8 126897589' ;;
   arm64)
     oss_compose='compose-3.0.0-alpha.1-arm64.yaml'
     oss_hash='fee06b8b4b4a8b9ea89b9b828bef605aa12fab7e474da766efb0301f19a49154'
-    archives='dataagent-3.0.0-alpha.1-arm64.tar.gz 7dc24fa5e4a6641202f998f277025b78b08d24cf028f5e8f5a4f732e92bf1c67 dataagent-offline/dataagent:3.0.0-alpha.1-arm64-108a6ebcd3a6 sha256:2155799dcabc8e6a5187a8ce4a208cc063250756583df5e5e2ad73b7e9c97803
-pgvector-pg17-trixie-arm64.tar.gz d6a9bd4243bf8e55e03a8fc885aafbb20c7f0fb798877ac8ccdbeec3c92bc311 dataagent-offline/pgvector:pg17-trixie-arm64-5b07d56d9dff sha256:c5f237d9901d28ee60f1619eda8f0546c26e7d2429933d14364becee78eae9b9
-redis-7.4-alpine-arm64.tar.gz c618c2dc6d5627561f37863701dbd0a8f1cca84bfddaf15d24af80a52220beaf dataagent-offline/redis:7.4-alpine-arm64-7f7d30b7fdd0 sha256:eab78b9649d5ca8b91192621c91136c9c1465a81338fb686fbc02bac4dd851ae
-embedding-bge-small-zh-v1.5-int8-1-arm64.tar.gz ab82f6e4c996d96cdc59fa573b2bbf03054bc40370a225aab4b745c11e38173e dataagent-offline/embedding:embedding-bge-small-zh-v1.5-int8-1-arm64-4b02443f17ee sha256:d8356aed31684b11fd1a709095b41567b92e538d8ad6f01556cb5a6fc51ee24c' ;;
+    archives='dataagent-3.0.0-alpha.1-arm64.tar.gz 7dc24fa5e4a6641202f998f277025b78b08d24cf028f5e8f5a4f732e92bf1c67 dataagent-offline/dataagent:3.0.0-alpha.1-arm64-108a6ebcd3a6 sha256:2155799dcabc8e6a5187a8ce4a208cc063250756583df5e5e2ad73b7e9c97803 1467130097
+pgvector-pg17-trixie-arm64.tar.gz d6a9bd4243bf8e55e03a8fc885aafbb20c7f0fb798877ac8ccdbeec3c92bc311 dataagent-offline/pgvector:pg17-trixie-arm64-5b07d56d9dff sha256:c5f237d9901d28ee60f1619eda8f0546c26e7d2429933d14364becee78eae9b9 185206312
+redis-7.4-alpine-arm64.tar.gz c618c2dc6d5627561f37863701dbd0a8f1cca84bfddaf15d24af80a52220beaf dataagent-offline/redis:7.4-alpine-arm64-7f7d30b7fdd0 sha256:eab78b9649d5ca8b91192621c91136c9c1465a81338fb686fbc02bac4dd851ae 17890540
+embedding-bge-small-zh-v1.5-int8-1-arm64.tar.gz ab82f6e4c996d96cdc59fa573b2bbf03054bc40370a225aab4b745c11e38173e dataagent-offline/embedding:embedding-bge-small-zh-v1.5-int8-1-arm64-4b02443f17ee sha256:d8356aed31684b11fd1a709095b41567b92e538d8ad6f01556cb5a6fc51ee24c 120318988' ;;
 esac
 # END generated OSS pins
 
@@ -102,32 +102,56 @@ verify_loaded_image() {
   rm -f "$verify_tar"
   [ "$actual" = "$expected" ]
 }
+# Forward cancellation even when the agent signals only the installer process.
+# A retry must not race an orphaned curl writing the same partial archive.
+oss_transfer() {
+  curl "$@" &
+  transfer_pid=$!
+  trap 'kill "$transfer_pid" 2>/dev/null || :; wait "$transfer_pid" || :; exit 1' HUP INT TERM
+  result=0
+  wait "$transfer_pid" || result=$?
+  trap 'exit 1' HUP INT TERM
+  return "$result"
+}
 download_oss() {
   echo "DataAgent: downloading $1 from OSS" >&2
-  curl -fL --proto '=https' --connect-timeout 15 --retry 5 --retry-delay 2 --retry-connrefused --max-time 1800 -C - "$oss/$1" -o "$2" && return 0
-  result=$?
-  [ "$result" = 33 ] && [ -f "$2" ] && return 0
-  fail "Could not download $1 from OSS. Check connectivity and free space."
+  url=$oss/$1
+  output=$2
+  set -- -fsSL --proto '=https' --connect-timeout 15 --retry 5 --retry-delay 2 --retry-connrefused --max-time 1800 "$url" -o "$output"
+  if [ -s "$output" ]; then
+    oss_transfer "$@" -C - && return 0
+    result=$?
+    [ "$result" = 33 ] || fail "Could not resume $url (curl $result). Check connectivity and free space."
+    echo "DataAgent: resume unavailable; restarting $url." >&2
+    : > "$output"
+  fi
+  oss_transfer "$@" || fail "Could not download $url (curl $?). Check connectivity and free space."
+}
+download_image() {
+  path=$image_dir/$1
+  [ ! -L "$path" ] || fail "Refusing a symlink for $1."
+  if [ -f "$path" ]; then
+    # Size is only a transfer hint. Always check both digests in the next phase.
+    size=$(wc -c < "$path")
+    if [ "$size" -eq "$2" ]; then
+      echo "DataAgent: reusing completed $1 download" >&2
+      return 0
+    fi
+    if [ "$size" -gt "$2" ]; then
+      : > "$path"
+    fi
+  fi
+  download_oss "$1" "$path"
 }
 use_oss() {
   : > "$tmp"
   download_oss "$oss_compose" "$tmp"
-  check_compose "$oss_hash"
   image_dir=$work/images
-  mkdir "$image_dir"
-  download_image() {
-    name=$1
-    sum=$2
-    image_path=$image_dir/$name.tar.gz
-    if [ -f "$image_path" ] && [ "$(digest "$image_path" 2>/dev/null || :)" = "$sum" ]; then
-      echo "DataAgent: reusing completed $name download" >&2
-      return 0
-    fi
-    download_oss "$name" "$image_path"
-  }
+  mkdir -p "$image_dir"
   pids=
-  while read -r name sum image id; do
-    download_image "$name" "$sum" >"$image_dir/$name.log" 2>&1 &
+  trap 'for pid in $pids; do kill "$pid" 2>/dev/null || :; done; wait; exit 1' HUP INT TERM
+  while read -r name sum image id bytes; do
+    download_image "$name" "$bytes" &
     pids="$pids $!"
   done <<EOF
 $archives
@@ -137,32 +161,33 @@ EOF
     if ! wait "$pid"; then
       download_failed=yes
     fi
+    pids=${pids#*"$pid"}
   done
-  for log in "$image_dir"/*.log; do
-    cat "$log" >&2
-  done
+  trap 'exit 1' HUP INT TERM
   [ "$download_failed" = no ] || fail 'One or more OSS image downloads failed. Retry the installer to resume partial downloads.'
   echo 'DataAgent: verifying all downloaded image packages...' >&2
-  while read -r name sum image id; do
-    if current=$(docker image inspect --format '{{.Id}}' "$image" 2>/dev/null); then
-      verify_loaded_image "$id" "$image" ||
-        fail "Local image content does not match the pinned release: $image. No tags were replaced."
-      continue
-    fi
-    image_path=$image_dir/$name.tar.gz
-    [ "$(digest "$image_path")" = "$sum" ] ||
+  check_compose "$oss_hash"
+  while read -r name sum image id bytes; do
+    image_path=$image_dir/$name
+    if [ "$(digest "$image_path")" != "$sum" ]; then
+      rm -f "$image_path"
       fail "OSS checksum mismatch: $name. Get a matching installer or retry after mirror publication."
+    fi
     [ "$(archive_content_digest "$image_path")" = "$id" ] ||
       fail "Image content digest mismatch: $name. Get a matching installer or retry after mirror publication."
+    if docker image inspect "$image" >/dev/null 2>&1; then
+      verify_loaded_image "$id" "$image" ||
+        fail "Local image content does not match the pinned release: $image. No tags were replaced."
+    fi
   done <<EOF
 $archives
 EOF
   echo 'DataAgent: importing verified images...' >&2
-  while read -r name sum image id; do
+  while read -r name sum image id bytes; do
     if docker image inspect "$image" >/dev/null 2>&1; then
       continue
     fi
-    image_path=$image_dir/$name.tar.gz
+    image_path=$image_dir/$name
     docker image load -i "$image_path" >&2 || fail "Could not load $name. Check Docker storage."
     verify_loaded_image "$id" "$image" ||
       fail "Loaded image content does not match the pinned release: $name. Installation stopped."
@@ -173,7 +198,7 @@ EOF
 use_hub() {
   if [ -n "$file" ]; then
     cat < "$file" > "$tmp" || fail 'Cannot read the provided Compose file.'
-  elif curl -fsSL --proto '=https' --connect-timeout 10 --max-time 90 --retry 1 https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.8/deploy/compose.yaml -o "$tmp"; then
+  elif curl -fsSL --proto '=https' --connect-timeout 10 --max-time 90 --retry 1 https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.9/deploy/compose.yaml -o "$tmp"; then
     :
   else
     result=$?
@@ -198,9 +223,17 @@ use_hub() {
 
 [ ! -L "$dest" ] || fail 'Do not use a symlink as the installation directory.'
 if [ -e "$dest" ]; then
-  if [ -d "$dest" ] && [ -d "$dest/.download" ] && [ ! -e "$dest/compose.yaml" ]; then
+  if [ -d "$dest/.download" ] && [ ! -L "$dest/.download" ] &&
+     [ -f "$dest/.download/.dataagent" ] && [ ! -e "$dest/.env" ] &&
+     [ ! -e "$dest/compose.yaml" ] && [ ! -L "$dest/compose.yaml" ]; then
     check_project
     work=$dest/.download
+    for entry in images compose.yaml pull.log verify-image.tar; do
+      [ ! -L "$work/$entry" ] || fail 'Refusing symlinks in the download directory.'
+    done
+    if [ "$source" = auto ] && [ -d "$work/images" ]; then
+      source=oss
+    fi
     tmp=$work/compose.yaml
     echo 'Resuming the previous incomplete download.' >&2
   else
@@ -218,6 +251,7 @@ else
   mkdir "$dest" || fail 'Choose a new directory under an existing writable parent.'
   work=$dest/.download
   mkdir "$work" || { rmdir "$dest"; fail 'Cannot stage downloads.'; }
+  : > "$work/.dataagent"
   tmp=$work/compose.yaml
 fi
 if [ -n "$work" ]; then

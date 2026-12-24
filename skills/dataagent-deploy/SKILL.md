@@ -22,14 +22,14 @@ Use the release installer, **not** a bare `docker compose up`. For an authorized
 set -e
 umask 077
 # Skip this download only if the bundled installer has already been copied.
-curl -fsSL --proto '=https' https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.8/deploy/install.sh -o install.sh
-installer_sha256='7ffc83c9ab9d9513b29f68c9cfb3cb2043406947626ae15682ed52dce8fb3f08'
+curl -fsSL --proto '=https' https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.9/deploy/install.sh -o install.sh
+installer_sha256='c8ca55d362ac9b25845318863eafdc20a6a79432a961b3d6102e7ca449e84f0b'
 printf '%s  install.sh\n' "$installer_sha256" | sha256sum -c -
 sh install.sh --non-interactive --json
 cd yiwen-dataagent
 ```
 
-Use `shasum -a 256 -c -` instead on macOS. No Node.js or OSS credentials are needed. The default `--source auto` checks the pinned Compose and pulls from Docker Hub before creating containers. If GitHub or Docker Hub is unreachable or rate limited, it switches to the matching Linux amd64/arm64 OSS bundle. OSS image packages download in parallel with resumable transfers, then all packages are verified before sequential Docker import. The installer handles Docker's supported image storage backends automatically and never changes the Docker daemon configuration. Do not expose backend names, local image-ID differences or daemon workarounds in the user-facing handoff; summarize this as automatic compatibility handling. If Hub is known to be blocked, use `--source oss` from the start. Use `--source hub` when mirror access is not authorized. Report the selected source.
+Use `shasum -a 256 -c -` instead on macOS. No Node.js or OSS credentials are needed. The default `--source auto` checks the pinned Compose and pulls from Docker Hub before creating containers. If GitHub or Docker Hub is unreachable or rate limited, it switches to the matching Linux amd64/arm64 OSS bundle. OSS image packages download in parallel with resumable transfers, then all packages are verified before sequential Docker import. After a network interruption, wait for the installer to exit, keep `.download` and rerun the same command from the same parent directory to resume. Do not start concurrent installers. The installer handles Docker's supported image storage backends automatically and never changes the Docker daemon configuration. Do not expose backend names, local image-ID differences or daemon workarounds in the user-facing handoff; summarize this as automatic compatibility handling. If Hub is known to be blocked, use `--source oss` from the start. Use `--source hub` when mirror access is not authorized. Report the selected source.
 
 Stop on any checksum, TLS, image conflict, disk, permission or startup error. Never bypass checks or mix releases. If a hotfix replaced an OSS file, get a matching reviewed Skill or use reachable pinned Hub images. An existing installation is status-only. Do not retry a startup failure as a new install.
 
