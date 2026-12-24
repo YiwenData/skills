@@ -20,11 +20,19 @@ assert.ok(
     "GitHub or Docker Hub unavailable; switching to OSS (linux/$arch)",
   ),
 );
-assert.ok(installer.includes('docker image load -i "$work/image.tar.gz"'));
+assert.ok(installer.includes('docker image load -i "$image_path"'));
 assert.ok(installer.includes("archive_content_digest()"));
 assert.ok(installer.includes("Image content digest mismatch"));
 assert.ok(installer.includes("Loaded image content does not match"));
 assert.ok(installer.includes('docker image save "$image" -o "$verify_tar"'));
+assert.ok(installer.includes("--retry-connrefused"));
+assert.ok(installer.includes("-C - \"$oss/$1\""));
+assert.ok(installer.includes("download_image \"$name\" \"$sum\""));
+assert.ok(installer.includes("for pid in $pids; do"));
+assert.ok(installer.includes("verifying all downloaded image packages"));
+assert.ok(installer.includes("importing verified images"));
+assert.ok(installer.includes("work=$dest/.download"));
+assert.ok(installer.includes("partial downloads retained"));
 assert.ok(!installer.includes("Unexpected image ID after loading"));
 assert.ok(!installer.includes("containerd"));
 assert.ok(!installer.includes("overlay2"));

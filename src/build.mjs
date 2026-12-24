@@ -19,7 +19,7 @@ writeFileSync("deploy/compose.yaml", compose);
 const hash = createHash("sha256").update(compose).digest("hex");
 writeFileSync("deploy/compose.yaml.sha256", hash + "  compose.yaml\n");
 const installer = "deploy/install.sh";
-const version = "v0.1.0-preview.7";
+const version = "v0.1.0-preview.8";
 const pins = ossPins(compose, {
   amd64: JSON.parse(read("oss/amd64.json")),
   arm64: JSON.parse(read("oss/arm64.json")),

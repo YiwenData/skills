@@ -104,25 +104,66 @@ verify_loaded_image() {
 }
 download_oss() {
   echo "DataAgent: downloading $1 from OSS" >&2
-  curl -fsSL --proto '=https' --connect-timeout 15 --retry 2 --max-time 1800 "$oss/$1" -o "$2" ||
-    fail "Could not download $1 from OSS. Check connectivity and free space."
+  curl -fL --proto '=https' --connect-timeout 15 --retry 5 --retry-delay 2 --retry-connrefused --max-time 1800 -C - "$oss/$1" -o "$2" && return 0
+  result=$?
+  [ "$result" = 33 ] && [ -f "$2" ] && return 0
+  fail "Could not download $1 from OSS. Check connectivity and free space."
 }
 use_oss() {
+  : > "$tmp"
   download_oss "$oss_compose" "$tmp"
   check_compose "$oss_hash"
+  image_dir=$work/images
+  mkdir "$image_dir"
+  download_image() {
+    name=$1
+    sum=$2
+    image_path=$image_dir/$name.tar.gz
+    if [ -f "$image_path" ] && [ "$(digest "$image_path" 2>/dev/null || :)" = "$sum" ]; then
+      echo "DataAgent: reusing completed $name download" >&2
+      return 0
+    fi
+    download_oss "$name" "$image_path"
+  }
+  pids=
+  while read -r name sum image id; do
+    download_image "$name" "$sum" >"$image_dir/$name.log" 2>&1 &
+    pids="$pids $!"
+  done <<EOF
+$archives
+EOF
+  download_failed=no
+  for pid in $pids; do
+    if ! wait "$pid"; then
+      download_failed=yes
+    fi
+  done
+  for log in "$image_dir"/*.log; do
+    cat "$log" >&2
+  done
+  [ "$download_failed" = no ] || fail 'One or more OSS image downloads failed. Retry the installer to resume partial downloads.'
+  echo 'DataAgent: verifying all downloaded image packages...' >&2
   while read -r name sum image id; do
     if current=$(docker image inspect --format '{{.Id}}' "$image" 2>/dev/null); then
       verify_loaded_image "$id" "$image" ||
         fail "Local image content does not match the pinned release: $image. No tags were replaced."
       continue
     fi
-    download_oss "$name" "$work/image.tar.gz"
-    [ "$(digest "$work/image.tar.gz")" = "$sum" ] ||
+    image_path=$image_dir/$name.tar.gz
+    [ "$(digest "$image_path")" = "$sum" ] ||
       fail "OSS checksum mismatch: $name. Get a matching installer or retry after mirror publication."
-    [ "$(archive_content_digest "$work/image.tar.gz")" = "$id" ] ||
+    [ "$(archive_content_digest "$image_path")" = "$id" ] ||
       fail "Image content digest mismatch: $name. Get a matching installer or retry after mirror publication."
-    docker image load -i "$work/image.tar.gz" >&2 || fail "Could not load $name. Check Docker storage."
-    rm -f "$work/image.tar.gz"
+  done <<EOF
+$archives
+EOF
+  echo 'DataAgent: importing verified images...' >&2
+  while read -r name sum image id; do
+    if docker image inspect "$image" >/dev/null 2>&1; then
+      continue
+    fi
+    image_path=$image_dir/$name.tar.gz
+    docker image load -i "$image_path" >&2 || fail "Could not load $name. Check Docker storage."
     verify_loaded_image "$id" "$image" ||
       fail "Loaded image content does not match the pinned release: $name. Installation stopped."
   done <<EOF
@@ -132,7 +173,7 @@ EOF
 use_hub() {
   if [ -n "$file" ]; then
     cat < "$file" > "$tmp" || fail 'Cannot read the provided Compose file.'
-  elif curl -fsSL --proto '=https' --connect-timeout 10 --max-time 90 --retry 1 https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.7/deploy/compose.yaml -o "$tmp"; then
+  elif curl -fsSL --proto '=https' --connect-timeout 10 --max-time 90 --retry 1 https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.8/deploy/compose.yaml -o "$tmp"; then
     :
   else
     result=$?
@@ -157,22 +198,36 @@ use_hub() {
 
 [ ! -L "$dest" ] || fail 'Do not use a symlink as the installation directory.'
 if [ -e "$dest" ]; then
-  [ -d "$dest" ] && [ ! -L "$dest/compose.yaml" ] && [ -f "$dest/compose.yaml" ] && [ ! -e "$dest/.env" ] ||
-    fail 'Directory exists with a different configuration. Nothing was overwritten.'
-  case "$(digest "$dest/compose.yaml")" in
-    "$expected"|"$oss_hash") ;;
-    *) fail 'Directory exists with a different configuration. Nothing was overwritten.' ;;
-  esac
-  echo 'Matching installation found. Checking status only; use docker compose up -d there to resume.' >&2
+  if [ -d "$dest" ] && [ -d "$dest/.download" ] && [ ! -e "$dest/compose.yaml" ]; then
+    check_project
+    work=$dest/.download
+    tmp=$work/compose.yaml
+    echo 'Resuming the previous incomplete download.' >&2
+  else
+    [ -d "$dest" ] && [ ! -L "$dest/compose.yaml" ] && [ -f "$dest/compose.yaml" ] && [ ! -e "$dest/.env" ] ||
+      fail 'Directory exists with a different configuration. Nothing was overwritten.'
+    case "$(digest "$dest/compose.yaml")" in
+      "$expected"|"$oss_hash") ;;
+      *) fail 'Directory exists with a different configuration. Nothing was overwritten.' ;;
+    esac
+    echo 'Matching installation found. Checking status only; use docker compose up -d there to resume.' >&2
+    work=
+  fi
 else
   check_project
   mkdir "$dest" || fail 'Choose a new directory under an existing writable parent.'
-  work=$(mktemp -d "$dest/.download.XXXXXX") || { rmdir "$dest"; fail 'Cannot stage downloads.'; }
+  work=$dest/.download
+  mkdir "$work" || { rmdir "$dest"; fail 'Cannot stage downloads.'; }
   tmp=$work/compose.yaml
+fi
+if [ -n "$work" ]; then
+  keep_downloads=yes
   cleanup() {
-    rm -f "$tmp" "$work/pull.log" "$work/image.tar.gz"
-    rmdir "$work" 2>/dev/null || :
-    rmdir "$dest" 2>/dev/null || :
+    if [ "$keep_downloads" = yes ]; then
+      echo "DataAgent: partial downloads retained in $work; retry to resume." >&2
+    else
+      rm -rf "$work"
+    fi
   }
   trap cleanup EXIT
   trap 'exit 1' HUP INT TERM
@@ -185,6 +240,7 @@ else
   fi
   check_project
   mv "$tmp" "$dest/compose.yaml"
+  keep_downloads=no
   cleanup
   trap - EXIT HUP INT TERM
   docker compose --env-file /dev/null -p "$project" -f "$dest/compose.yaml" up -d --pull never >&2 ||
