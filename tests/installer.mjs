@@ -21,7 +21,13 @@ assert.ok(
   ),
 );
 assert.ok(installer.includes('docker image load -i "$work/image.tar.gz"'));
-assert.ok(installer.includes("Unexpected image ID after loading"));
+assert.ok(installer.includes("archive_content_digest()"));
+assert.ok(installer.includes("Image content digest mismatch"));
+assert.ok(installer.includes("Loaded image content does not match"));
+assert.ok(installer.includes('docker image save "$image" -o "$verify_tar"'));
+assert.ok(!installer.includes("Unexpected image ID after loading"));
+assert.ok(!installer.includes("containerd"));
+assert.ok(!installer.includes("overlay2"));
 assert.ok(installer.includes("# BEGIN generated OSS pins"));
 assert.ok(installer.includes("compose-3.0.0-alpha.1-amd64.yaml"));
 assert.ok(installer.includes("compose-3.0.0-alpha.1-arm64.yaml"));

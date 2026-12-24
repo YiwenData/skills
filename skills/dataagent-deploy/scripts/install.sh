@@ -28,10 +28,13 @@ unset CDPATH
 [ -z "${COMPOSE_FILE:-}${COMPOSE_PROJECT_NAME:-}${DATAAGENT_ORIGIN:-}${DATAAGENT_PORT:-}${COMPOSE_ENV_FILES:-}" ] || fail 'Use a clean shell or the manual Compose instructions for custom settings.'
 docker info >/dev/null 2>&1 || fail 'Start Docker and check access to the intended daemon.'
 docker compose version >/dev/null 2>&1 || fail 'Install Docker Compose with configs.content support.'
+command -v tar >/dev/null 2>&1 || fail 'Install tar before running the DataAgent installer.'
 if command -v sha256sum >/dev/null 2>&1; then
   digest() { sha256sum < "$1" | cut -d ' ' -f 1; }
+  digest_stream() { sha256sum | cut -d ' ' -f 1; }
 elif command -v shasum >/dev/null 2>&1; then
   digest() { shasum -a 256 < "$1" | cut -d ' ' -f 1; }
+  digest_stream() { shasum -a 256 | cut -d ' ' -f 1; }
 else
   fail 'Install sha256sum or shasum.'
 fi
@@ -72,6 +75,33 @@ check_compose() {
   docker compose --env-file /dev/null -p "$project" -f "$tmp" config --quiet ||
     fail 'Check Docker Compose support for inline configs.'
 }
+archive_content_digest() {
+  archive=$1
+  config=$(tar -xOf "$archive" manifest.json 2>/dev/null |
+    sed -n 's/.*"Config":"\([^"]*\)".*/\1/p' | head -n 1)
+  case "$config" in
+    blobs/sha256/*) ;;
+    *) return 1 ;;
+  esac
+  blob=${config##*/}
+  actual=$(tar -xOf "$archive" "$config" 2>/dev/null | digest_stream) || return 1
+  [ "$actual" = "$blob" ] || return 1
+  printf 'sha256:%s' "$actual"
+}
+verify_loaded_image() {
+  expected=$1
+  image=$2
+  current=$(docker image inspect --format '{{.Id}}' "$image" 2>/dev/null || :)
+  [ "$current" = "$expected" ] && return 0
+  verify_tar=$work/verify-image.tar
+  if ! docker image save "$image" -o "$verify_tar" >/dev/null 2>&1; then
+    rm -f "$verify_tar"
+    return 1
+  fi
+  actual=$(archive_content_digest "$verify_tar" 2>/dev/null || :)
+  rm -f "$verify_tar"
+  [ "$actual" = "$expected" ]
+}
 download_oss() {
   echo "DataAgent: downloading $1 from OSS" >&2
   curl -fsSL --proto '=https' --connect-timeout 15 --retry 2 --max-time 1800 "$oss/$1" -o "$2" ||
@@ -82,16 +112,19 @@ use_oss() {
   check_compose "$oss_hash"
   while read -r name sum image id; do
     if current=$(docker image inspect --format '{{.Id}}' "$image" 2>/dev/null); then
-      [ "$current" = "$id" ] || fail "Local image conflict: $image. No tags were replaced."
+      verify_loaded_image "$id" "$image" ||
+        fail "Local image content does not match the pinned release: $image. No tags were replaced."
       continue
     fi
     download_oss "$name" "$work/image.tar.gz"
     [ "$(digest "$work/image.tar.gz")" = "$sum" ] ||
       fail "OSS checksum mismatch: $name. Get a matching installer or retry after mirror publication."
+    [ "$(archive_content_digest "$work/image.tar.gz")" = "$id" ] ||
+      fail "Image content digest mismatch: $name. Get a matching installer or retry after mirror publication."
     docker image load -i "$work/image.tar.gz" >&2 || fail "Could not load $name. Check Docker storage."
     rm -f "$work/image.tar.gz"
-    [ "$(docker image inspect --format '{{.Id}}' "$image")" = "$id" ] ||
-      fail "Unexpected image ID after loading $name. Installation stopped."
+    verify_loaded_image "$id" "$image" ||
+      fail "Loaded image content does not match the pinned release: $name. Installation stopped."
   done <<EOF
 $archives
 EOF
@@ -99,7 +132,7 @@ EOF
 use_hub() {
   if [ -n "$file" ]; then
     cat < "$file" > "$tmp" || fail 'Cannot read the provided Compose file.'
-  elif curl -fsSL --proto '=https' --connect-timeout 10 --max-time 90 --retry 1 https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.6/deploy/compose.yaml -o "$tmp"; then
+  elif curl -fsSL --proto '=https' --connect-timeout 10 --max-time 90 --retry 1 https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.7/deploy/compose.yaml -o "$tmp"; then
     :
   else
     result=$?

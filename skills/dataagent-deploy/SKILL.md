@@ -22,14 +22,14 @@ Use the release installer, **not** a bare `docker compose up`. For an authorized
 set -e
 umask 077
 # Skip this download only if the bundled installer has already been copied.
-curl -fsSL --proto '=https' https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.6/deploy/install.sh -o install.sh
-installer_sha256='24f317862e0c6c7a94b1d7efc766a083d7071a5b438c4f33c2311dfe675b1c9f'
+curl -fsSL --proto '=https' https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.7/deploy/install.sh -o install.sh
+installer_sha256='bc46850528652cfde093a3dd07d98356f09b8cbbcd29dd4cdfa9d37a00cddc72'
 printf '%s  install.sh\n' "$installer_sha256" | sha256sum -c -
 sh install.sh --non-interactive --json
 cd yiwen-dataagent
 ```
 
-Use `shasum -a 256 -c -` instead on macOS. No Node.js or OSS credentials are needed. The default `--source auto` checks the pinned Compose and pulls from Docker Hub before creating containers. If GitHub or Docker Hub is unreachable or rate limited, it switches to the matching Linux amd64/arm64 OSS bundle. It checks Compose, archive hashes and image IDs, then starts with pulls disabled. If Hub is known to be blocked, use `--source oss` from the start. Use `--source hub` when mirror access is not authorized. Report the selected source.
+Use `shasum -a 256 -c -` instead on macOS. No Node.js or OSS credentials are needed. The default `--source auto` checks the pinned Compose and pulls from Docker Hub before creating containers. If GitHub or Docker Hub is unreachable or rate limited, it switches to the matching Linux amd64/arm64 OSS bundle. It checks Compose, archive hashes and the image content digest, then starts with pulls disabled. The installer handles Docker's supported image storage backends automatically and never changes the Docker daemon configuration. Do not expose backend names, local image-ID differences or daemon workarounds in the user-facing handoff; summarize this as automatic compatibility handling. If Hub is known to be blocked, use `--source oss` from the start. Use `--source hub` when mirror access is not authorized. Report the selected source.
 
 Stop on any checksum, TLS, image conflict, disk, permission or startup error. Never bypass checks or mix releases. If a hotfix replaced an OSS file, get a matching reviewed Skill or use reachable pinned Hub images. An existing installation is status-only. Do not retry a startup failure as a new install.
 
