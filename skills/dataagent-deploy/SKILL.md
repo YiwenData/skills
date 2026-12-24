@@ -1,9 +1,9 @@
 ---
 name: dataagent-deploy
-description: Install Yiwen DataAgent (亿问) on a fresh Docker host, guide first login, or verify an existing quickstart. 用于部署亿问、首次初始化、检查部署状态。Not for upgrading, replacing a live database, or configuring company permissions without approval.
+description: Install DataAgent on a fresh Docker host, guide first login, or verify an existing quickstart. 用于部署亿问、首次初始化、检查部署状态。Not for upgrading, replacing a live database, or configuring company permissions without approval.
 ---
 
-# Yiwen DataAgent · single-server quickstart
+# DataAgent · single-server quickstart
 
 Use the user's language. The target is an independent service for IT to hand to business users. Installing this Skill does **not** install DataAgent.
 
@@ -42,7 +42,7 @@ If startup fails, inspect `docker compose ps -a` and limited, redacted logs for 
 
 PostgreSQL with pgvector and Redis are included. Verify both are healthy in Compose before handoff. Redis is a private, authenticated semantic query cache (256 MiB maxmemory, 384 MiB container limit). Do not request credentials, publish port 6379, or attach an external Redis. Cache contents are disposable and reset on Redis restart. Earlier previews through preview.3 do not include Redis; do not reinstall them.
 
-On preview.5, also verify the private `embedding` service is healthy. Its image bundles the CPU model (BGE-small-zh-v1.5; 1 CPU and 512 MiB limit). It is automatically selected for business concept retrieval by DataAgent on first startup. Do not ask for an Embedding key, install additional runtimes, expose port 8080 or change an existing selection. The operator can verify **Yiwen Local Embedding** via the system status check after sign-in. This does not supply a chat model.
+On preview.5, also verify the private `embedding` service is healthy. Its image bundles the CPU model (BGE-small-zh-v1.5; 1 CPU and 512 MiB limit). It is automatically selected for business concept retrieval by DataAgent on first startup. Do not ask for an Embedding key, install additional runtimes, expose port 8080 or change an existing selection. The operator can verify **DataAgent Local Embedding** via the system status check after sign-in. This does not supply a chat model.
 
 ## First administrator and handoff
 

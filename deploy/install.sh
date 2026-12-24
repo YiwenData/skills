@@ -1,5 +1,5 @@
 #!/bin/sh
-# Yiwen DataAgent | new, loopback-only installation. Never upgrade or delete.
+# DataAgent | new, loopback-only installation. Never upgrade or delete.
 set -eu
 umask 077
 expected='528cdede450d89db720fa2d5ee87e4ed5903a7b5338e07f9ea4de54bcbba2b30'

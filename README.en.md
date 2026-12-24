@@ -1,4 +1,4 @@
-# Yiwen DataAgent deployment skill
+# DataAgent deployment skill
 
 [简体中文](README.md) · [Agent instructions](skills/dataagent-deploy/SKILL.md) · [Docker Compose](https://github.com/YiwenData/skills/blob/v0.1.0-preview.4/deploy/compose.yaml)
 
@@ -6,7 +6,7 @@ Deploy an independent database Q&A service for your team. This repository distri
 
 PostgreSQL with pgvector and a private Redis instance are included. Credentials are generated automatically. Redis caches eligible semantic query results, not chat history. It has no published port, a 256 MiB cache budget and a 384 MiB container limit. Redis restarts with an empty cache.
 
-**Unreleased candidate preview.5 only:** The application automatically enables **Yiwen Local Embedding** (BGE-small-zh-v1.5, 512 dimensions) for business concept retrieval. It runs on CPU with bundled weights, a private network, no published ports and limits of one CPU and 512 MiB. No GPU, external embedding service or API key is needed. It is not a chat model. See [model and image details](embedding/README.md).
+**Unreleased candidate preview.5 only:** The application automatically enables **DataAgent Local Embedding** (BGE-small-zh-v1.5, 512 dimensions) for business concept retrieval. It runs on CPU with bundled weights, a private network, no published ports and limits of one CPU and 512 MiB. No GPU, external embedding service or API key is needed. It is not a chat model. See [model and image details](embedding/README.md).
 
 ## Agent-assisted installation
 

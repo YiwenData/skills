@@ -1,4 +1,4 @@
-# Yiwen DataAgent · 亿问部署技能
+# DataAgent 部署技能
 
 [English](README.en.md) · [部署 Skill](skills/dataagent-deploy/SKILL.md) · [单文件 Compose](https://github.com/YiwenData/skills/blob/v0.1.0-preview.4/deploy/compose.yaml) · [安装脚本](https://github.com/YiwenData/skills/blob/v0.1.0-preview.4/deploy/install.sh)
 
@@ -8,7 +8,7 @@
 
 默认安装 PostgreSQL（含 pgvector）和 Redis，无需另配地址或密码。Redis 只用于语义查询结果缓存，不保存聊天记录，不向宿主机发布端口。缓存上限为 256 MiB，容器内存上限为 384 MiB。Redis 重启后缓存清空，后续查询会重新填充。
 
-**候选版 preview.5 尚未发布，以下安装命令仍使用 preview.4。** 候选版首次启动时由应用自动启用 **Yiwen Local Embedding**（BGE-small-zh-v1.5，512 维），用于业务概念检索。模型随镜像提供，在服务器 CPU 上运行，不用 GPU、外部向量 API 或密钥。推理服务不开放宿主机端口，最多使用 1 核、512 MiB 内存。此模型不负责生成聊天回答。
+**候选版 preview.5 尚未发布，以下安装命令仍使用 preview.4。** 候选版首次启动时由应用自动启用 **DataAgent Local Embedding**（BGE-small-zh-v1.5，512 维），用于业务概念检索。模型随镜像提供，在服务器 CPU 上运行，不用 GPU、外部向量 API 或密钥。推理服务不开放宿主机端口，最多使用 1 核、512 MiB 内存。此模型不负责生成聊天回答。
 
 ## 安装方式，三选一
 

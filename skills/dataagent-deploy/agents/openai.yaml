@@ -1,4 +1,4 @@
 interface:
-  display_name: "Yiwen DataAgent 部署"
-  short_description: "部署亿问 DataAgent，初始化管理员并验证服务状态"
-  default_prompt: "Use $dataagent-deploy to install Yiwen DataAgent on a fresh server and verify its readiness."
+  display_name: "DataAgent 部署"
+  short_description: "部署 DataAgent，初始化管理员并验证服务状态"
+  default_prompt: "Use $dataagent-deploy to install DataAgent on a fresh server and verify its readiness."
