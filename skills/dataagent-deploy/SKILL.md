@@ -1,6 +1,6 @@
 ---
 name: dataagent-deploy
-description: Install DataAgent on a fresh Docker host, guide first login, or verify an existing quickstart. 用于部署亿问、首次初始化、检查部署状态。Not for upgrading, replacing a live database, or configuring company permissions without approval.
+description: Install DataAgent on a fresh host with Docker Hub and automatic OSS fallback, guide first login, or verify an existing quickstart. 用于部署亿问、首次初始化、检查部署状态。Not for upgrading, replacing a live database, or configuring company permissions without approval.
 ---
 
 # DataAgent · single-server quickstart
@@ -10,26 +10,28 @@ Use the user's language. The target is an independent service for IT to hand to 
 ## Before writing anything
 
 - Confirm the authorized machine, Docker context and directory, and that this is a **new** instance. Inspect architecture, available disk/memory, port 13000, Docker/Compose versions, containers and volumes. Target Linux containers on amd64/arm64. The images are substantial; check actual space rather than promising a fixed install time.
-- If Docker is missing, identify the distribution. Get permission before package or daemon changes, then follow the matching [official installation guide](https://docs.docker.com/engine/install/) including the Compose plugin. Stop on conflicting runtimes. Do not run a convenience script as root, add users to privileged groups, change a firewall or expose a public port by default.
+- If Docker or Compose is missing, identify the OS and install it directly using the matching [official installation guide](https://docs.docker.com/engine/install/) including the Compose plugin. Stop on conflicting runtimes. Do not run a convenience script as root, add users to privileged groups, change a firewall or expose a public port by default.
 - Check for the project `yiwen-quickstart` and its named volumes, including stopped installations. If found, **do not reinstall**. Locate the original deployment folder and do read-only verification there. If ownership or location is unclear, stop and ask. Never remove volumes or regenerate missing secrets.
 - This is a pinned preview build, not an automatic production upgrade. IT supplies the company's chat model access and business database permissions later. No license key is needed for the three-person free edition, administrator included.
 
 ## Fresh install
 
-Use a clean shell on the intended host. Obtain installation approval first. From a writable parent directory:
+Use the release installer, **not** a bare `docker compose up`. For an authorized installation, start in a writable parent directory with a clean shell. Prefer the [bundled installer](scripts/install.sh) next to this Skill; copy it to the target as `install.sh`. If you only have the raw Skill, download it using the first command below. If GitHub is blocked, transfer the file from a trusted workstation. Always check its SHA-256 before running it.
 
 ```sh
 set -e
 umask 077
-mkdir yiwen-dataagent
+# Skip this download only if the bundled installer has already been copied.
+curl -fsSL --proto '=https' https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.6/deploy/install.sh -o install.sh
+installer_sha256='24f317862e0c6c7a94b1d7efc766a083d7071a5b438c4f33c2311dfe675b1c9f'
+printf '%s  install.sh\n' "$installer_sha256" | sha256sum -c -
+sh install.sh --non-interactive --json
 cd yiwen-dataagent
-curl -fSL --proto '=https' https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.5/deploy/compose.yaml -o compose.yaml
-printf '%s  compose.yaml\n' '6ce742d5187657f3ae297acb2c748aa9fadbab9567a1b060e1e3de8d7eb16f28' | sha256sum -c -
-docker compose config --quiet
-docker compose up -d
 ```
 
-Use `shasum -a 256 -c -` instead on macOS. Stop on checksum mismatch; obtain this Skill and Compose from the same reviewed release. Do not bypass TLS or retry with an unverified file. If GitHub is unavailable on the host, transfer the verified file from a trusted workstation. No Node installation on the host is needed.
+Use `shasum -a 256 -c -` instead on macOS. No Node.js or OSS credentials are needed. The default `--source auto` checks the pinned Compose and pulls from Docker Hub before creating containers. If GitHub or Docker Hub is unreachable or rate limited, it switches to the matching Linux amd64/arm64 OSS bundle. It checks Compose, archive hashes and image IDs, then starts with pulls disabled. If Hub is known to be blocked, use `--source oss` from the start. Use `--source hub` when mirror access is not authorized. Report the selected source.
+
+Stop on any checksum, TLS, image conflict, disk, permission or startup error. Never bypass checks or mix releases. If a hotfix replaced an OSS file, get a matching reviewed Skill or use reachable pinned Hub images. An existing installation is status-only. Do not retry a startup failure as a new install.
 
 If startup fails, inspect `docker compose ps -a` and limited, redacted logs for the failing service. Bootstrap should exit 0. For unsupported inline configs update Compose with approval. Check volume integrity, free space, image access and port conflicts. Do not repeatedly initialize or remove the database.
 

@@ -1,16 +1,18 @@
 # DataAgent 部署技能
 
-[English](README.en.md) · [部署 Skill](skills/dataagent-deploy/SKILL.md) · [单文件 Compose](https://github.com/YiwenData/skills/blob/v0.1.0-preview.5/deploy/compose.yaml) · [安装脚本](https://github.com/YiwenData/skills/blob/v0.1.0-preview.5/deploy/install.sh)
+[English](README.en.md) · [部署 Skill](skills/dataagent-deploy/SKILL.md) · [单文件 Compose](https://github.com/YiwenData/skills/blob/v0.1.0-preview.6/deploy/compose.yaml) · [安装脚本](https://github.com/YiwenData/skills/blob/v0.1.0-preview.6/deploy/install.sh)
 
 让 AI 助手协助企业 IT 部署一套独立的数据库问答系统。部署后由企业管理员配置统一的对话模型、数据源和权限，业务同事用自己的账号登录。这里发布安装工具，**不包含 DataAgent 产品源码**。
 
-**v0.1.0-preview.5 · 仅用于全新单机试用。** 使用按摘要固定的预览镜像，免费版无需许可证，最多 3 个启用的人员账号（含管理员）。企业需准备对话模型和调用额度，无需另外准备 Embedding。已有实例请勿用此流程升级。
+**v0.1.0-preview.6 · 仅用于全新单机试用。** 使用按摘要固定的预览镜像，免费版无需许可证，最多 3 个启用的人员账号（含管理员）。企业需准备对话模型和调用额度，无需另外准备 Embedding。已有实例请勿用此流程升级。
 
 默认安装 PostgreSQL（含 pgvector）和 Redis，无需另配地址或密码。Redis 只用于语义查询结果缓存，不保存聊天记录，不向宿主机发布端口。缓存上限为 256 MiB，容器内存上限为 384 MiB。Redis 重启后缓存清空，后续查询会重新填充。
 
 首次启动时由应用自动启用 **DataAgent Local Embedding**（BGE-small-zh-v1.5，512 维），用于业务概念检索。模型随镜像提供，在服务器 CPU 上运行，不用 GPU、外部向量 API 或密钥。推理服务不开放宿主机端口，最多使用 1 核、512 MiB 内存。此模型不负责生成聊天回答。
 
 ## 安装方式，三选一
+
+**国内网络推荐用 AI 助手或安装脚本。** 默认先从 Docker Hub 拉取，遇到连接超时或限流时自动从国内 OSS 下载对应架构的镜像。直接运行单文件 Compose 不会自动切换。
 
 ### A. 让 AI 助手安装
 
@@ -22,7 +24,7 @@ npx skills add YiwenData/skills --skill dataagent-deploy
 
 这只安装技能，不会创建服务器或启动应用。然后告诉助手：
 
-> 请使用 dataagent-deploy 在我指定的空白服务器上安装亿问 DataAgent。先检查环境，如需安装 Docker 请先确认。不要开放公网端口。完成后请提供登录地址和首次登录方法。有默认管理员时，请列出初始用户名、初始密码和改密入口。再告诉我如何配置企业大模型和验证服务。
+> 请使用 dataagent-deploy 在我指定的服务器上安装亿问 DataAgent。缺少 Docker 或 Docker Compose 时，请直接安装，无需再次询问。发现已有亿问实例或相关数据卷时，先停下来问我，不要覆盖。不要开放公网端口。完成后请检查服务，告诉我登录地址、初始用户名和密码、改密入口，以及如何配置企业大模型。
 
 也可以直接让具有终端和网络访问能力的助手阅读[原始 SKILL.md](https://raw.githubusercontent.com/YiwenData/skills/main/skills/dataagent-deploy/SKILL.md)。不需要在服务器安装 Node.js。
 
@@ -32,24 +34,26 @@ npx skills add YiwenData/skills --skill dataagent-deploy
 
 ```sh
 mkdir yiwen-dataagent && cd yiwen-dataagent &&
-curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.5/deploy/compose.yaml &&
-curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.5/deploy/compose.yaml.sha256 &&
+curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.6/deploy/compose.yaml &&
+curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.6/deploy/compose.yaml.sha256 &&
 (if command -v sha256sum >/dev/null; then sha256sum -c compose.yaml.sha256; else shasum -a 256 -c compose.yaml.sha256; fi) &&
 docker compose up -d
 ```
 
-不需要手写配置、准备 PostgreSQL 或挂载宿主机身份文件。可用[校验文件](https://github.com/YiwenData/skills/blob/v0.1.0-preview.5/deploy/compose.yaml.sha256)核对下载内容。端口冲突时，在第一次启动前为该目录创建只含 `DATAAGENT_PORT=13001` 的 `.env`，之后保留它。不要混用其他项目的环境变量。
+不需要手写配置、准备 PostgreSQL 或挂载宿主机身份文件。可用[校验文件](https://github.com/YiwenData/skills/blob/v0.1.0-preview.6/deploy/compose.yaml.sha256)核对下载内容。端口冲突时，在第一次启动前为该目录创建只含 `DATAAGENT_PORT=13001` 的 `.env`，之后保留它。不要混用其他项目的环境变量。
 
 ### C. 使用安装脚本
 
 在装好 Docker 和 Compose 的主机上，先下载并审阅脚本，再执行：
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.5/deploy/install.sh
+curl -fsSLO https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.6/deploy/install.sh
 sh install.sh
 ```
 
-脚本校验 Compose 的 SHA-256，默认创建 `./yiwen-dataagent`，不自动安装系统软件。支持 `--dir 新目录`、`--compose 已下载的文件` 和 `--non-interactive --json`。重复执行只检查同版本的已有目录，不重置配置。下载受限时，可在可信工作站获取同一版本的文件后传到目标机。
+脚本校验 Compose 和镜像的 SHA-256，默认创建 `./yiwen-dataagent`。如果目标机缺少 Docker 或 Docker Compose，让 AI 助手直接安装；脚本本身只负责部署，不会替你安装系统软件。支持 `--dir 新目录`、`--source auto|hub|oss`、`--compose 已下载的文件` 和 `--non-interactive --json`。默认先从 Docker Hub 拉取，连接失败或限流时自动切换到国内 OSS；重复执行只检查已有目录，不重置配置。如果服务器无法访问 GitHub，在可信电脑上下载脚本并传到目标机，执行 `sh install.sh --source oss`。
+
+OSS 模式校验 Compose、镜像压缩包的 SHA-256 和导入后的镜像 ID，无需配置 OSS 密钥。若校验失败，请停止并获取与当前镜像匹配的新版安装脚本，不要跳过校验。
 
 ## 首次登录
 

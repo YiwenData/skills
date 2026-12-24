@@ -1,0 +1,45 @@
+{
+  "version": "3.0.0-alpha.1",
+  "buildVersion": "3.0.0-alpha.1.20261224185657",
+  "platform": "linux/amd64",
+  "composeFile": "compose-3.0.0-alpha.1-amd64.yaml",
+  "composeSha256": "8f2b7b3f774210ccf9537f70b11038af56baa9a285d234b3bd3df3ba0738ec06",
+  "images": {
+    "dataagent": {
+      "tag": "3.0.0-alpha.1",
+      "file": "dataagent-3.0.0-alpha.1-amd64.tar.gz",
+      "image": "dataagent-offline/dataagent:3.0.0-alpha.1-amd64-108a6ebcd3a6",
+      "id": "sha256:b6e5fc23df2f471a42c6a916a5a15d10c0d5204584be87a17879989034d1badb",
+      "source": "yiask/dataagent3@sha256:108a6ebcd3a6f6b99ab91e4b455c95e0144dfb4aaeaa2872ead7285f4fcf3dbd",
+      "sha256": "c1d6be3e17450c5a7e7c24fb95892ab9958dcc3f5967d5002004c01e31f4e78a",
+      "bytes": 1496700154
+    },
+    "postgres": {
+      "tag": "pg17-trixie",
+      "file": "pgvector-pg17-trixie-amd64.tar.gz",
+      "image": "dataagent-offline/pgvector:pg17-trixie-amd64-5b07d56d9dff",
+      "id": "sha256:25a59eecd5c6c754984ff5d2517a951d08a6d26911992e8a0579ac276a42b18d",
+      "source": "pgvector/pgvector@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061",
+      "sha256": "36cc0fa91673c43c5ff8f8e3b845fea50c334dfddae834336029ba7140527937",
+      "bytes": 187689866
+    },
+    "redis": {
+      "tag": "7.4-alpine",
+      "file": "redis-7.4-alpine-amd64.tar.gz",
+      "image": "dataagent-offline/redis:7.4-alpine-amd64-7f7d30b7fdd0",
+      "id": "sha256:bb8953020f6597e47d5d699a9910a25d77a69608dbd58e0f722940598ed85fc0",
+      "source": "redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe",
+      "sha256": "0c2a9dea30c53d3067ebcafff0c2d44db9ca3fc7a2b63f89c0dfe7fec01db57b",
+      "bytes": 17442561
+    },
+    "embedding": {
+      "tag": "embedding-bge-small-zh-v1.5-int8-1",
+      "file": "embedding-bge-small-zh-v1.5-int8-1-amd64.tar.gz",
+      "image": "dataagent-offline/embedding:embedding-bge-small-zh-v1.5-int8-1-amd64-4b02443f17ee",
+      "id": "sha256:28fa09cf77520fe3e45739dd76fe864b864d280626bd826764a55e88bdcc5aa8",
+      "source": "yiask/dataagent3@sha256:4b02443f17ee0e17c0ec0b98e870cf1600d57e47c6b474c2be8d2b57e4faba4e",
+      "sha256": "69bc1dd8e9da2352eb73e67ebd098f3745dae8523775d37fb6c2e923ee8ef7d9",
+      "bytes": 126897589
+    }
+  }
+}

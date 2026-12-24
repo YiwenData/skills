@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { hash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { ossPins } from "../src/oss-pins.mjs";
 import { fileURLToPath } from "node:url";
 process.chdir(fileURLToPath(new URL("..", import.meta.url)));
 const read = (path) => readFileSync(path, "utf8");
@@ -28,22 +29,39 @@ const { version, files } = JSON.parse(read("deploy/version.json"));
 for (const { url, sha256 } of Object.values(files)) {
   assert.equal(hash("sha256", read(url.split("/" + version + "/")[1])), sha256);
 }
-assert.ok(
-  read("skills/dataagent-deploy/SKILL.md").includes(
-    files["compose.yaml"].sha256,
-  ),
+const skill = read("skills/dataagent-deploy/SKILL.md");
+const installer = read("deploy/install.sh");
+assert.equal(read("skills/dataagent-deploy/scripts/install.sh"), installer);
+assert.ok(skill.includes(files["install.sh"].sha256));
+assert.ok(skill.includes(files["install.sh"].url));
+assert.ok(installer.includes(files["compose.yaml"].url));
+assert.ok(installer.includes(files["compose.yaml"].sha256));
+const manifests = Object.fromEntries(
+  ["amd64", "arm64"].map((arch) => [
+    arch,
+    JSON.parse(read("src/oss/" + arch + ".json")),
+  ]),
 );
+assert.ok(installer.includes(ossPins(compose, manifests)));
+assert.throws(
+  () => ossPins(compose.replace("image: redis@", "image: other@"), manifests),
+  /Stale OSS pin/,
+);
+manifests.arm64.composeSha256 = "0".repeat(64);
+assert.throws(() => ossPins(compose, manifests), /OSS Compose differs/);
 for (const path of [
   "README.md",
   "README.en.md",
   "skills/dataagent-deploy/SKILL.md",
 ]) {
   const content = read(path);
-  assert.ok(content.includes(files["compose.yaml"].url), path);
+  if (content !== skill)
+    assert.ok(content.includes(files["compose.yaml"].url), path);
+  assert.ok(content.includes("--source oss"), path);
   assert.ok(content.includes("admin123"), path);
   assert.doesNotMatch(
     content,
-    /preview\.4\/deploy|needs_admin|尚未发布|[Uu]nreleased candidate/,
+    /preview\.[45]\/deploy|needs_admin|尚未发布|[Uu]nreleased candidate/,
   );
 }
 console.log(

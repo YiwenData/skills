@@ -1,6 +1,7 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { ossPins } from "./oss-pins.mjs";
 process.chdir(fileURLToPath(new URL("..", import.meta.url)));
 const read = (name) => readFileSync("src/" + name, "utf8");
 let compose = read("compose.in");
@@ -18,28 +19,30 @@ writeFileSync("deploy/compose.yaml", compose);
 const hash = createHash("sha256").update(compose).digest("hex");
 writeFileSync("deploy/compose.yaml.sha256", hash + "  compose.yaml\n");
 const installer = "deploy/install.sh";
-writeFileSync(
-  installer,
-  readFileSync(installer, "utf8").replace(
-    /^expected='[^']*'$/m,
-    "expected='" + hash + "'",
-  ),
-);
-const version = "v0.1.0-preview.5";
+const version = "v0.1.0-preview.6";
+const pins = ossPins(compose, {
+  amd64: JSON.parse(read("oss/amd64.json")),
+  arm64: JSON.parse(read("oss/arm64.json")),
+});
+const script = readFileSync(installer, "utf8")
+  .replace(/^expected='[^']*'$/m, "expected='" + hash + "'")
+  .replace(
+    /(# BEGIN generated OSS pins)\n[\s\S]*?(# END generated OSS pins)/,
+    "$1\n" + pins + "\n$2",
+  );
+if (!script.includes(pins)) throw Error("Missing OSS pin markers");
+writeFileSync(installer, script);
+// npx installations can carry the verified installer to a GitHub-restricted host.
+mkdirSync("skills/dataagent-deploy/scripts", { recursive: true });
+writeFileSync("skills/dataagent-deploy/scripts/install.sh", script);
 const skill = "skills/dataagent-deploy/SKILL.md";
-// Update the download and checksum for this release together.
-const instructions = readFileSync(skill, "utf8");
-const start = instructions.indexOf("/" + version + "/deploy/compose.yaml");
-if (start < 0) throw Error("Missing release instructions for " + version);
+const installerHash = createHash("sha256").update(script).digest("hex");
 writeFileSync(
   skill,
-  instructions.slice(0, start) +
-    instructions
-      .slice(start)
-      .replace(
-        /'(?:COMPOSE_HASH|[0-9a-f]{64})' \| sha256sum/,
-        "'" + hash + "' | sha256sum",
-      ),
+  readFileSync(skill, "utf8").replace(
+    /^installer_sha256='[^']*'$/m,
+    "installer_sha256='" + installerHash + "'",
+  ),
 );
 const artifacts = {
   "compose.yaml": "deploy/compose.yaml",
@@ -60,11 +63,14 @@ const files = Object.fromEntries(
     },
   ]),
 );
-for (const file of [skill, installer]) {
-  const source = readFileSync(file, "utf8");
-  if (!source.includes(hash) || !source.includes(files["compose.yaml"].url))
-    throw Error("Check pinned URL and digest: " + file);
-}
+const instructions = readFileSync(skill, "utf8");
+if (
+  !instructions.includes(installerHash) ||
+  !instructions.includes(files["install.sh"].url) ||
+  !script.includes(files["compose.yaml"].url) ||
+  !script.includes(hash)
+)
+  throw Error("Check pinned release URLs and checksums");
 writeFileSync(
   "deploy/version.json",
   JSON.stringify({ version, channel: "preview", files }, null, 2) + "\n",

@@ -25,3 +25,17 @@ node tests/smoke.mjs "$dir/compose.yaml"
 ```
 
 The smoke test uses a disposable project and disables image pulls for the supplied offline Compose file. Keep archives out of Git; only stage the four archives listed in `manifest.json`, the manifest, `compose.yaml` and `SHA256SUMS`. Never distribute the entire working directory.
+
+## Pin a verified OSS mirror
+
+After publishing and verifying both architectures, copy the **public**
+`manifest-<product-tag>-<arch>.json` files from that release to
+`src/oss/amd64.json` and `src/oss/arm64.json`. Keep the source digests in
+`src/compose.in` aligned. Run `node src/build.mjs` to validate both offline
+Compose checksums and embed the trusted pins into the installer. This also
+refreshes the bundled Skill copy and its installer checksum. Do not edit the
+generated pin block or the bundled script. Run `node tests/setup-assets.mjs`,
+`node tests/installer.mjs` and `node tests/pack-images.mjs`. Use a new Skill
+release for changed pins; never move an existing Git tag. If the mirror is
+overwritten, old installers fail closed rather than trusting new hashes at
+runtime.
