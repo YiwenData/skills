@@ -1,10 +1,9 @@
 // Run the actual PowerShell installer on a Unix CI host with temporary CLI doubles.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { hash } from "node:crypto";
+import { createMirror } from "./oss-fixture.mjs";
 import {
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -24,45 +23,14 @@ const dir = mkdtempSync(join(tmpdir(), "DataAgent 测试 "));
 const file = (name) => join(dir, name);
 const write = (name, data) => writeFileSync(file(name), data, { mode: 0o700 });
 const read = (name) => readFileSync(file(name), "utf8");
-const sha = (data) => hash("sha256", data);
-const images = {};
-const names = ["dataagent", "postgres", "redis", "embedding"];
+const names = ["dataagent", "pgvector", "redis", "embedding"];
 try {
-  mkdirSync(file("blobs/sha256"), { recursive: true });
-  write("compose.yaml", "services: {}");
-  for (const image of names) {
-    const config = JSON.stringify({ image });
-    const blob = "blobs/sha256/" + sha(config);
-    write(blob, config);
-    write("manifest.json", JSON.stringify([{ Config: blob }]));
-    const name = image + ".tar.gz";
-    execFileSync("tar", ["-czf", name, "manifest.json", blob], { cwd: dir });
-    const data = readFileSync(file(name));
-    const id = "sha256:" + sha(config);
-    images[image] = {
-      file: name,
-      image,
-      bytes: data.length,
-      sha256: sha(data),
-      id,
-    };
-    write(image + ".id", id);
-  }
-  const composeSha256 = sha(read("compose.yaml"));
-  const pin = { composeFile: "compose.yaml", composeSha256, images };
+  createMirror(dir, "arm64");
   const script = readFileSync("deploy/install.ps1", "utf8")
     // The host may already run DataAgent. Isolate the listener inventory, not the guard.
     .replace(
       "[Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port",
       "@(42)",
-    )
-    .replace(/\$hubHash = '[^']*'/, () => "$hubHash = '" + composeSha256 + "'")
-    .replace(
-      /\$pins = @'[\s\S]*?'@ \| ConvertFrom-Json/,
-      () =>
-        "$pins = @'\n" +
-        JSON.stringify({ amd64: pin }) +
-        "\n'@ | ConvertFrom-Json",
     );
   write("install.ps1", script);
   write("tar.exe", '#!/bin/sh\nexec tar "$@"\n');
@@ -79,7 +47,7 @@ while [ "$#" -gt 0 ]; do
   esac
   shift
 done
-if [ "$name" = compose.yaml ]; then cp "$ROOT/compose.yaml" "$out"; exit; fi
+case "$name" in *.json|*.yaml) cp "$ROOT/$name" "$out"; exit ;; esac
 echo "fetch $name $resume" >> "$ROOT/events"
 if [ "$SCENARIO" = interrupt ]; then
   touch "$ROOT/$name.started"
@@ -88,7 +56,7 @@ if [ "$SCENARIO" = interrupt ]; then
     n=$((n+1)); [ "$n" -lt 100 ] || exit 28
     sleep 0.03
   done
-  if [ "$name" = embedding.tar.gz ]; then
+  if [ "$name" = embedding-test-arm64.tar.gz ]; then
     head -c 32 "$ROOT/$name" > "$out"
     sleep 0.1; exit 18
   fi
@@ -99,7 +67,7 @@ if [ "$resume" = yes ]; then
 else
   cp "$ROOT/$name" "$out"
 fi
-if [ "$SCENARIO" = corrupt ] && [ "$name" = embedding.tar.gz ]; then echo bad > "$out"; fi
+if [ "$SCENARIO" = corrupt ] && [ "$name" = embedding-test-arm64.tar.gz ]; then echo bad > "$out"; fi
 `,
   );
   write(
@@ -108,10 +76,10 @@ if [ "$SCENARIO" = corrupt ] && [ "$name" = embedding.tar.gz ]; then echo bad > 
 set -eu
 case "$*" in
   'context inspect '*) echo npipe:////./pipe/dockerDesktopLinuxEngine ;;
-  'info '*) echo linux/amd64 ;;
+  'info '*) echo linux/arm64 ;;
   'compose version'|ps*|'volume ls '*) ;;
   'compose '*config*) echo verify >> "$ROOT/events" ;;
-  'compose '*' pull '*)
+  'compose '*' pull --policy always --quiet')
     echo pull >> "$ROOT/events"
     case "$SCENARIO" in
       hub) exit 0 ;;
@@ -121,10 +89,11 @@ case "$*" in
   'compose '*up*) echo up >> "$ROOT/events" ;;
   'compose '*--status) echo '{"status":"web_ready"}' ;;
   'image inspect '*)
-    if [ ! -f "$ROOT/$5.loaded" ]; then echo "No such image: $5" >&2; exit 1; fi
-    cat "$ROOT/$5.id" ;;
+    image=$(basename "$5" | cut -d: -f1)
+    if [ ! -f "$ROOT/$image.loaded" ]; then echo "No such image: $5" >&2; exit 1; fi
+    echo "store-specific-id" ;;
   'image load '*)
-    image=$(basename "$4" .tar.gz)
+    image=$(basename "$4" | cut -d- -f1)
     echo "load $image" >> "$ROOT/events"
     touch "$ROOT/$image.loaded" ;;
   *) echo "Unexpected command: $*" >&2; exit 1 ;;
@@ -169,20 +138,31 @@ esac
   reset();
   assert.deepEqual(run("denied", /permission denied/), ["verify", "pull"]);
   reset();
-  run("corrupt", /OSS checksum mismatch/);
+  run("corrupt", /Incomplete archive/);
   reset();
   const partial = run("interrupt", /Download failed/);
   assert.equal(partial.filter((line) => line.startsWith("fetch ")).length, 4);
-  assert.ok(existsSync(file("yiwen-dataagent/.download/embedding.tar.gz")));
+  assert.ok(
+    existsSync(file("yiwen-dataagent/.download/embedding-test-arm64.tar.gz")),
+  );
   assert.deepEqual(run("resume"), [
-    "fetch embedding.tar.gz yes",
     "verify",
+    "fetch embedding-test-arm64.tar.gz yes",
     ...names.map((n) => "load " + n),
     "up",
   ]);
   assert.ok(!existsSync(file("yiwen-dataagent/.download")));
+  assert.deepEqual(run("hub"), []);
+  reset();
+  const compose = "compose-latest-arm64.yaml";
+  write(compose, read(compose).replace("abcdef", "abcdef12"));
+  run("mixed", /latest changed/);
+  reset();
+  const manifest = "manifest-latest-arm64.json";
+  write(manifest, read(manifest).replace("linux/arm64", "linux/amd64"));
+  run("wrongArch", /Invalid OSS latest manifest/);
   console.log(
-    "PASS: PowerShell Hub/OSS, resume, digest gate, sequential import and status-only rerun",
+    "PASS: PowerShell Hub/OSS, resume, latest channel, sequential import and status-only rerun",
   );
 } finally {
   rmSync(dir, { recursive: true, force: true });

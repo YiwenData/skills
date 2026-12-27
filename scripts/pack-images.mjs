@@ -131,9 +131,9 @@ async function save(item, platform, directory) {
 }
 
 async function pack(arch, digest) {
-  if (!["amd64", "arm64"].includes(arch))
+  if (!["amd64", "arm64"].includes(arch) || !digest)
     throw Error(
-      "Usage: node scripts/pack-images.mjs <amd64|arm64> [sha256:<app-index>]",
+      "Usage: node scripts/pack-images.mjs <amd64|arm64> sha256:<app-index>",
     );
   process.chdir(fileURLToPath(new URL("..", import.meta.url)));
   const platform = "linux/" + arch;
@@ -156,13 +156,18 @@ async function pack(arch, digest) {
       "json",
     ),
   );
-  if (digest !== undefined) {
-    if (!/^sha256:[a-f0-9]{64}$/.test(digest))
-      throw Error("Invalid app index digest");
-    const original = services.dataagent.image;
-    services.dataagent.image = "yiask/dataagent3@" + digest;
-    compose = compose.replaceAll(original, services.dataagent.image);
-  }
+  // The quickstart follows latest. Pack only the explicit release being mirrored,
+  // not whatever latest happens to point to on this machine.
+  if (!/^sha256:[a-f0-9]{64}$/.test(digest))
+    throw Error("Invalid app index digest");
+  const original = services.dataagent.image;
+  if (
+    original !== "yiask/dataagent3:latest" ||
+    services.bootstrap.image !== original
+  )
+    throw Error("Expected bootstrap and DataAgent to share the latest image");
+  services.dataagent.image = "yiask/dataagent3@" + digest;
+  compose = compose.replaceAll(original, services.dataagent.image);
   const { version, dataagentBuildVersion: buildVersion } = JSON.parse(
     docker(
       "run",
@@ -180,9 +185,8 @@ async function pack(arch, digest) {
     ),
   );
   if (
-    (digest || buildVersion !== undefined) &&
-    (!buildVersion?.startsWith(version + ".") ||
-      !/^\d{14}$/.test(buildVersion.slice(version.length + 1)))
+    !buildVersion?.startsWith(version + ".") ||
+    !/^\d{14}$/.test(buildVersion.slice(version.length + 1))
   )
     throw Error("Expected a stamped release image");
 
@@ -206,7 +210,7 @@ async function pack(arch, digest) {
     compose = compose.replaceAll(source, item.image);
   }
   if (compose.includes("@sha256:")) throw Error("Unpackaged image in Compose");
-  const parent = ".local-release/offline/" + (buildVersion || version);
+  const parent = ".local-release/offline/" + buildVersion;
   const target = parent + "/linux-" + arch;
   if (existsSync(target))
     throw Error("Refusing to overwrite an existing release: " + target);

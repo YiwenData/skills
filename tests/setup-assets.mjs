@@ -1,7 +1,6 @@
 import { strict as assert } from "node:assert";
 import { hash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { ossPins } from "../src/oss-pins.mjs";
 import { fileURLToPath } from "node:url";
 process.chdir(fileURLToPath(new URL("..", import.meta.url)));
 const read = (path) => readFileSync(path, "utf8");
@@ -34,34 +33,27 @@ const installer = read("deploy/install.sh");
 assert.equal(read("skills/dataagent-deploy/scripts/install.sh"), installer);
 const windows = read("deploy/install.ps1");
 assert.equal(read("skills/dataagent-deploy/scripts/install.ps1"), windows);
-assert.ok(skill.includes(files["install.ps1"].sha256));
 assert.ok(skill.includes(files["install.ps1"].url));
 assert.ok(windows.includes(files["compose.yaml"].url));
-assert.ok(windows.includes(files["compose.yaml"].sha256));
+assert.ok(windows.includes("'pull','--policy','always'"));
+assert.ok(windows.includes("manifest-latest-$arch.json"));
+assert.ok(windows.includes("compose-latest-$arch.yaml"));
+assert.match(compose, /^x-app: &app yiask\/dataagent3:latest$/m);
+assert.equal(compose.match(/image: \*app/g)?.length, 2);
+assert.equal(compose.match(/@sha256:/g)?.length, 3); // Dependencies only.
 assert.doesNotMatch(
   windows,
   /wsl\.exe|--accept-license|Set-ExecutionPolicy|Restart-Computer|--always-run-service/i,
 );
 assert.ok(windows.includes("Get-AuthenticodeSignature"));
 assert.ok(windows.includes("SignerCertificate.GetNameInfo"));
-assert.ok(skill.includes(files["install.sh"].sha256));
 assert.ok(skill.includes(files["install.sh"].url));
 assert.ok(installer.includes(files["compose.yaml"].url));
-assert.ok(installer.includes(files["compose.yaml"].sha256));
-const manifests = Object.fromEntries(
-  ["amd64", "arm64"].map((arch) => [
-    arch,
-    JSON.parse(read("src/oss/" + arch + ".json")),
-  ]),
-);
-assert.ok(installer.includes(ossPins(compose, manifests)));
-assert.ok(windows.includes(JSON.stringify(manifests, null, 2)));
-assert.throws(
-  () => ossPins(compose.replace("image: redis@", "image: other@"), manifests),
-  /Stale OSS pin/,
-);
-manifests.arm64.composeSha256 = "0".repeat(64);
-assert.throws(() => ossPins(compose, manifests), /OSS Compose differs/);
+for (const input of [installer, windows, skill])
+  assert.doesNotMatch(
+    input,
+    /Get-FileHash|sha256sum|shasum|installer_sha256|3\.0\.0-alpha|v0\.1\.0-preview/i,
+  );
 for (const path of [
   "README.md",
   "README.en.md",
@@ -79,5 +71,5 @@ for (const path of [
   );
 }
 console.log(
-  "PASS: application-owned initialization, Compose escaping and release checksums",
+  "PASS: application-owned initialization, Compose escaping and latest installers",
 );

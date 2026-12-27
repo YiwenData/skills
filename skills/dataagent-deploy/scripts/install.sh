@@ -2,7 +2,6 @@
 # DataAgent | new, loopback-only installation. Never upgrade or delete.
 set -eu
 umask 077
-expected='6ce742d5187657f3ae297acb2c748aa9fadbab9567a1b060e1e3de8d7eb16f28'
 project=yiwen-quickstart
 dest=./yiwen-dataagent
 file=
@@ -28,16 +27,6 @@ unset CDPATH
 [ -z "${COMPOSE_FILE:-}${COMPOSE_PROJECT_NAME:-}${DATAAGENT_ORIGIN:-}${DATAAGENT_PORT:-}${COMPOSE_ENV_FILES:-}" ] || fail 'Use a clean shell or the manual Compose instructions for custom settings.'
 docker info >/dev/null 2>&1 || fail 'Start Docker and check access to the intended daemon.'
 docker compose version >/dev/null 2>&1 || fail 'Install Docker Compose with configs.content support.'
-command -v tar >/dev/null 2>&1 || fail 'Install tar before running the DataAgent installer.'
-if command -v sha256sum >/dev/null 2>&1; then
-  digest() { sha256sum < "$1" | cut -d ' ' -f 1; }
-  digest_stream() { sha256sum | cut -d ' ' -f 1; }
-elif command -v shasum >/dev/null 2>&1; then
-  digest() { shasum -a 256 < "$1" | cut -d ' ' -f 1; }
-  digest_stream() { shasum -a 256 | cut -d ' ' -f 1; }
-else
-  fail 'Install sha256sum or shasum.'
-fi
 # Use the Docker server, not the workstation running this script.
 platform=$(docker info --format '{{.OSType}}/{{.Architecture}}')
 case "${DOCKER_DEFAULT_PLATFORM:-$platform}" in
@@ -45,62 +34,50 @@ case "${DOCKER_DEFAULT_PLATFORM:-$platform}" in
   linux/arm64|linux/arm64/v8|linux/aarch64) arch=arm64 ;;
   *) fail 'Expected a Linux amd64 or arm64 Docker server.' ;;
 esac
-# BEGIN generated OSS pins
-case "$arch" in
-  amd64)
-    oss_compose='compose-3.0.0-alpha.1-amd64.yaml'
-    oss_hash='8f2b7b3f774210ccf9537f70b11038af56baa9a285d234b3bd3df3ba0738ec06'
-    archives='dataagent-3.0.0-alpha.1-amd64.tar.gz c1d6be3e17450c5a7e7c24fb95892ab9958dcc3f5967d5002004c01e31f4e78a dataagent-offline/dataagent:3.0.0-alpha.1-amd64-108a6ebcd3a6 sha256:b6e5fc23df2f471a42c6a916a5a15d10c0d5204584be87a17879989034d1badb 1496700154
-pgvector-pg17-trixie-amd64.tar.gz 36cc0fa91673c43c5ff8f8e3b845fea50c334dfddae834336029ba7140527937 dataagent-offline/pgvector:pg17-trixie-amd64-5b07d56d9dff sha256:25a59eecd5c6c754984ff5d2517a951d08a6d26911992e8a0579ac276a42b18d 187689866
-redis-7.4-alpine-amd64.tar.gz 0c2a9dea30c53d3067ebcafff0c2d44db9ca3fc7a2b63f89c0dfe7fec01db57b dataagent-offline/redis:7.4-alpine-amd64-7f7d30b7fdd0 sha256:bb8953020f6597e47d5d699a9910a25d77a69608dbd58e0f722940598ed85fc0 17442561
-embedding-bge-small-zh-v1.5-int8-1-amd64.tar.gz 69bc1dd8e9da2352eb73e67ebd098f3745dae8523775d37fb6c2e923ee8ef7d9 dataagent-offline/embedding:embedding-bge-small-zh-v1.5-int8-1-amd64-4b02443f17ee sha256:28fa09cf77520fe3e45739dd76fe864b864d280626bd826764a55e88bdcc5aa8 126897589' ;;
-  arm64)
-    oss_compose='compose-3.0.0-alpha.1-arm64.yaml'
-    oss_hash='fee06b8b4b4a8b9ea89b9b828bef605aa12fab7e474da766efb0301f19a49154'
-    archives='dataagent-3.0.0-alpha.1-arm64.tar.gz 7dc24fa5e4a6641202f998f277025b78b08d24cf028f5e8f5a4f732e92bf1c67 dataagent-offline/dataagent:3.0.0-alpha.1-arm64-108a6ebcd3a6 sha256:2155799dcabc8e6a5187a8ce4a208cc063250756583df5e5e2ad73b7e9c97803 1467130097
-pgvector-pg17-trixie-arm64.tar.gz d6a9bd4243bf8e55e03a8fc885aafbb20c7f0fb798877ac8ccdbeec3c92bc311 dataagent-offline/pgvector:pg17-trixie-arm64-5b07d56d9dff sha256:c5f237d9901d28ee60f1619eda8f0546c26e7d2429933d14364becee78eae9b9 185206312
-redis-7.4-alpine-arm64.tar.gz c618c2dc6d5627561f37863701dbd0a8f1cca84bfddaf15d24af80a52220beaf dataagent-offline/redis:7.4-alpine-arm64-7f7d30b7fdd0 sha256:eab78b9649d5ca8b91192621c91136c9c1465a81338fb686fbc02bac4dd851ae 17890540
-embedding-bge-small-zh-v1.5-int8-1-arm64.tar.gz ab82f6e4c996d96cdc59fa573b2bbf03054bc40370a225aab4b745c11e38173e dataagent-offline/embedding:embedding-bge-small-zh-v1.5-int8-1-arm64-4b02443f17ee sha256:d8356aed31684b11fd1a709095b41567b92e538d8ad6f01556cb5a6fc51ee24c 120318988' ;;
-esac
-# END generated OSS pins
 
+# The public mirror emits pretty-printed JSON with one field per line. Accept
+# only the four canonical records; never execute manifest data or accept paths.
+oss_archives() {
+  awk -F '"' -v arch="$arch" '
+    BEGIN { split("dataagent pgvector redis embedding", names, " ") }
+    $2 == "platform" { platform = $4 }
+    $2 == "composeFile" { compose = $4 }
+    $2 == "file" { file = $4 }
+    $2 == "image" { image = $4 }
+    $2 == "bytes" {
+      bytes = $0
+      sub(/^ *"bytes": */, "", bytes)
+      sub(/,? *$/, "", bytes)
+      name = names[++n]
+      if (n > 4 || bytes !~ /^[1-9][0-9]*$/ || length(bytes) > 14 ||
+          file !~ ("^" name "-[A-Za-z0-9._-]+-" arch "[.]tar[.]gz$") ||
+          (n == 1 && file != "dataagent-latest-" arch ".tar.gz") ||
+          image !~ ("^dataagent-offline/" name ":[A-Za-z0-9._-]+-" arch "-[a-f0-9]+$")) {
+        bad = 1; exit
+      }
+      print file, image, bytes
+      file = image = ""
+    }
+    END {
+      if (bad || n != 4 || platform != "linux/" arch ||
+          compose != "compose-latest-" arch ".yaml") exit 1
+    }
+  ' "$1"
+}
 check_project() {
   used=$(docker ps -aq --filter "label=com.docker.compose.project=$project")
   volumes=$(docker volume ls -q --filter "name=^${project}_")
   [ -z "$used$volumes" ] || fail 'Existing project or volumes found. Locate the original directory; do not reinitialize.'
 }
 check_compose() {
-  [ "$(digest "$tmp")" = "$1" ] ||
-    fail 'Compose checksum mismatch. Obtain the matching release; do not mix mirror generations.'
   docker compose --env-file /dev/null -p "$project" -f "$tmp" config --quiet ||
     fail 'Check Docker Compose support for inline configs.'
 }
-archive_content_digest() {
-  archive=$1
-  config=$(tar -xOf "$archive" manifest.json 2>/dev/null |
-    sed -n 's/.*"Config":"\([^"]*\)".*/\1/p' | head -n 1)
-  case "$config" in
-    blobs/sha256/*) ;;
-    *) return 1 ;;
-  esac
-  blob=${config##*/}
-  actual=$(tar -xOf "$archive" "$config" 2>/dev/null | digest_stream) || return 1
-  [ "$actual" = "$blob" ] || return 1
-  printf 'sha256:%s' "$actual"
-}
-verify_loaded_image() {
-  expected=$1
-  image=$2
-  current=$(docker image inspect --format '{{.Id}}' "$image" 2>/dev/null || :)
-  [ "$current" = "$expected" ] && return 0
-  verify_tar=$work/verify-image.tar
-  if ! docker image save "$image" -o "$verify_tar" >/dev/null 2>&1; then
-    rm -f "$verify_tar"
-    return 1
-  fi
-  actual=$(archive_content_digest "$verify_tar" 2>/dev/null || :)
-  rm -f "$verify_tar"
-  [ "$actual" = "$expected" ]
+check_archive() {
+  [ "$(wc -c < "$1")" -eq "$3" ] || return 1
+  manifest=$(tar -xOf "$1" manifest.json 2>/dev/null) || return 1
+  tags=$(printf '%s' "$manifest" | tr -d '[:space:]' | sed -n 's/.*"RepoTags":\["\([^"]*\)"\].*/\1/p')
+  [ "$tags" = "$2" ] && [ "$(printf '%s' "$manifest" | grep -o '"RepoTags"' | wc -l)" -eq 1 ]
 }
 # Forward cancellation even when the agent signals only the installer process.
 # A retry must not race an orphaned curl writing the same partial archive.
@@ -117,7 +94,7 @@ download_oss() {
   echo "DataAgent: downloading $1 from OSS" >&2
   url=$oss/$1
   output=$2
-  set -- -fsSL --proto '=https' --connect-timeout 15 --retry 5 --retry-delay 2 --retry-connrefused --max-time 1800 "$url" -o "$output"
+  set -- -q -fsSL --proto '=https' --connect-timeout 15 --retry 5 --retry-delay 2 --retry-connrefused --max-time 1800 -H 'Cache-Control: no-cache' "$url" -o "$output"
   if [ -s "$output" ]; then
     oss_transfer "$@" -C - && return 0
     result=$?
@@ -129,9 +106,14 @@ download_oss() {
 }
 download_image() {
   path=$image_dir/$1
-  [ ! -L "$path" ] || fail "Refusing a symlink for $1."
+  # latest can change between retries, even if the size stays the same.
+  stamp=$path.tag
+  [ ! -L "$path" ] && [ ! -L "$stamp" ] || fail "Refusing a symlink for $1."
+  if [ ! -f "$stamp" ] || [ "$(cat "$stamp")" != "$3" ]; then
+    rm -f "$path"
+    printf '%s\n' "$3" > "$stamp"
+  fi
   if [ -f "$path" ]; then
-    # Size is only a transfer hint. Always check both digests in the next phase.
     size=$(wc -c < "$path")
     if [ "$size" -eq "$2" ]; then
       echo "DataAgent: reusing completed $1 download" >&2
@@ -144,14 +126,18 @@ download_image() {
   download_oss "$1" "$path"
 }
 use_oss() {
+  command -v tar >/dev/null 2>&1 || fail 'Install tar to import OSS images.'
+  : > "$work/manifest.json"
   : > "$tmp"
-  download_oss "$oss_compose" "$tmp"
+  download_oss "manifest-latest-$arch.json" "$work/manifest.json"
+  archives=$(oss_archives "$work/manifest.json") || fail "Invalid OSS latest manifest for linux/$arch. Retry after publication."
+  download_oss "compose-latest-$arch.yaml" "$tmp"
   image_dir=$work/images
   mkdir -p "$image_dir"
   pids=
   trap 'for pid in $pids; do kill "$pid" 2>/dev/null || :; done; wait; exit 1' HUP INT TERM
-  while read -r name sum image id bytes; do
-    download_image "$name" "$bytes" &
+  while read -r name image bytes; do
+    download_image "$name" "$bytes" "$image" &
     pids="$pids $!"
   done <<EOF
 $archives
@@ -165,32 +151,28 @@ EOF
   done
   trap 'exit 1' HUP INT TERM
   [ "$download_failed" = no ] || fail 'One or more OSS image downloads failed. Retry the installer to resume partial downloads.'
-  echo 'DataAgent: verifying all downloaded image packages...' >&2
-  check_compose "$oss_hash"
-  while read -r name sum image id bytes; do
-    image_path=$image_dir/$name
-    if [ "$(digest "$image_path")" != "$sum" ]; then
-      rm -f "$image_path"
-      fail "OSS checksum mismatch: $name. Get a matching installer or retry after mirror publication."
-    fi
-    [ "$(archive_content_digest "$image_path")" = "$id" ] ||
-      fail "Image content digest mismatch: $name. Get a matching installer or retry after mirror publication."
-    if docker image inspect "$image" >/dev/null 2>&1; then
-      verify_loaded_image "$id" "$image" ||
-        fail "Local image content does not match the pinned release: $image. No tags were replaced."
+  echo 'DataAgent: checking downloaded packages...' >&2
+  check_compose
+  while read -r name image bytes; do
+    case "$name" in
+      dataagent-*) expected="x-app: &app $image" ;;
+      *) expected="    image: $image" ;;
+    esac
+    grep -Fxq "$expected" "$tmp" || fail "OSS latest changed during download. Rerun the installer."
+    if ! check_archive "$image_dir/$name" "$image" "$bytes"; then
+      rm -f "$image_dir/$name"
+      fail "Incomplete or mismatched OSS package: $name. Retry to refresh latest."
     fi
   done <<EOF
 $archives
 EOF
-  echo 'DataAgent: importing verified images...' >&2
-  while read -r name sum image id bytes; do
+  echo 'DataAgent: importing images...' >&2
+  while read -r name image bytes; do
     if docker image inspect "$image" >/dev/null 2>&1; then
       continue
     fi
-    image_path=$image_dir/$name
-    docker image load -i "$image_path" >&2 || fail "Could not load $name. Check Docker storage."
-    verify_loaded_image "$id" "$image" ||
-      fail "Loaded image content does not match the pinned release: $name. Installation stopped."
+    docker image load -i "$image_dir/$name" >&2 || fail "Could not load $name. Check Docker storage."
+    docker image inspect "$image" >/dev/null 2>&1 || fail "Image missing after import: $image."
   done <<EOF
 $archives
 EOF
@@ -198,16 +180,17 @@ EOF
 use_hub() {
   if [ -n "$file" ]; then
     cat < "$file" > "$tmp" || fail 'Cannot read the provided Compose file.'
-  elif curl -fsSL --proto '=https' --connect-timeout 10 --max-time 90 --retry 1 https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.10/deploy/compose.yaml -o "$tmp"; then
+  elif curl -q -fsSL --proto '=https' --connect-timeout 10 --max-time 90 --retry 1 https://raw.githubusercontent.com/YiwenData/skills/main/deploy/compose.yaml -o "$tmp"; then
     :
   else
     result=$?
     case "$result" in 5|6|7|18|22|28|35|52|55|56|92) return 1 ;; esac
     fail "Could not fetch Compose (curl $result). Check TLS, permissions and disk space."
   fi
-  check_compose "$expected"
-  echo 'DataAgent: checking pinned Docker Hub images...' >&2
-  if docker compose --env-file /dev/null -p "$project" -f "$tmp" pull --policy missing --quiet >"$work/pull.log" 2>&1; then
+  grep -Fxq 'x-app: &app yiask/dataagent3:latest' "$tmp" || fail 'Use the official latest Compose file.'
+  check_compose
+  echo 'DataAgent: pulling yiask/dataagent3:latest from Docker Hub...' >&2
+  if docker compose --env-file /dev/null -p "$project" -f "$tmp" pull --policy always --quiet >"$work/pull.log" 2>&1; then
     return 0
   fi
   cat "$work/pull.log" >&2
@@ -228,7 +211,7 @@ if [ -e "$dest" ]; then
      [ ! -e "$dest/compose.yaml" ] && [ ! -L "$dest/compose.yaml" ]; then
     check_project
     work=$dest/.download
-    for entry in images compose.yaml pull.log verify-image.tar; do
+    for entry in images compose.yaml pull.log manifest.json; do
       [ ! -L "$work/$entry" ] || fail 'Refusing symlinks in the download directory.'
     done
     if [ "$source" = auto ] && [ -d "$work/images" ]; then
@@ -239,11 +222,9 @@ if [ -e "$dest" ]; then
   else
     [ -d "$dest" ] && [ ! -L "$dest/compose.yaml" ] && [ -f "$dest/compose.yaml" ] && [ ! -e "$dest/.env" ] ||
       fail 'Directory exists with a different configuration. Nothing was overwritten.'
-    case "$(digest "$dest/compose.yaml")" in
-      "$expected"|"$oss_hash") ;;
-      *) fail 'Directory exists with a different configuration. Nothing was overwritten.' ;;
-    esac
-    echo 'Matching installation found. Checking status only; use docker compose up -d there to resume.' >&2
+    grep -Fxq 'name: yiwen-quickstart' "$dest/compose.yaml" ||
+      fail 'Directory exists with a different configuration. Nothing was overwritten.'
+    echo 'Matching installation found. Checking status only; use docker compose up -d --pull never there to resume.' >&2
     work=
   fi
 else
@@ -296,5 +277,9 @@ if [ "$json" = yes ]; then
   printf '%s\n' "$status"
 else
   printf 'Directory: %s\nURL (local): http://localhost:13000/\n' "$PWD"
-  echo 'Web ready. Fresh installation: admin / admin123. Change this public password before allowing network access.'
+  if [ -n "$work" ]; then
+    echo 'Web ready. Fresh installation: admin / admin123. Change this public password before allowing network access.'
+  else
+    echo 'Web ready. Sign in with your existing credentials.'
+  fi
 fi

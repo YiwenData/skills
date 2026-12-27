@@ -1,10 +1,9 @@
-// Exercise the real POSIX installer, tar and SHA tools without a daemon or network.
+// Exercise the real POSIX installer and tar without a daemon or network.
+import { createMirror } from "./oss-fixture.mjs";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import { hash } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -17,42 +16,16 @@ const root = mkdtempSync(join(tmpdir(), "dataagent oss "));
 const file = (name) => join(root, name);
 const read = (name) => readFileSync(file(name), "utf8");
 const write = (name, data) => writeFileSync(file(name), data, { mode: 0o700 });
-const names = ["app", "pg", "redis", "embedding"];
-const sha = (value) => hash("sha256", value);
+const names = ["dataagent", "pgvector", "redis", "embedding"];
 const installer = readFileSync(
   new URL("../deploy/install.sh", import.meta.url),
   "utf8",
 );
 
 try {
-  mkdirSync(file("blobs/sha256"), { recursive: true });
-  write("compose.yaml", "services: {}");
-  const pins = names.map((name) => {
-    const config = JSON.stringify({ name });
-    const blob = "blobs/sha256/" + sha(config);
-    write(blob, config);
-    write("manifest.json", JSON.stringify([{ Config: blob }]));
-    write(name + ".id", "sha256:" + sha(config));
-    const archive = name + ".tar.gz";
-    execFileSync("tar", ["-czf", archive, "manifest.json", blob], {
-      cwd: root,
-    });
-    const data = readFileSync(file(archive));
-    return [archive, sha(data), name, read(name + ".id"), data.length].join(
-      " ",
-    );
-  });
-  write(
-    "install.sh",
-    installer.replace(
-      /# BEGIN generated OSS pins[\s\S]*?# END generated OSS pins/,
-      "oss_compose=compose.yaml\noss_hash=" +
-        sha(read("compose.yaml")) +
-        "\narchives='" +
-        pins.join("\n") +
-        "'",
-    ),
-  );
+  const files = createMirror(root, "amd64");
+  const [app] = files;
+  write("install.sh", installer);
 
   write(
     "curl",
@@ -67,7 +40,7 @@ while [ "$#" -gt 0 ]; do
   esac
   shift
 done
-if [ "$name" = compose.yaml ]; then cp "$name" "$out"; exit; fi
+case "$name" in *.json|*.yaml) cp "$name" "$out"; exit ;; esac
 if [ "$SCENARIO" = cancel ]; then
   trap 'echo "stopped $name" >> events; exit 1' TERM
   echo "$mode $name" >> events
@@ -84,7 +57,7 @@ if [ "$SCENARIO" = interrupt ]; then
     n=$((n+1)); [ "$n" -lt 100 ] || exit 28
     sleep 0.03
   done
-  if [ "$name" = app.tar.gz ]; then head -c 32 "$name" > "$out"; exit 18; fi
+  if [ "$name" = dataagent-latest-amd64.tar.gz ]; then head -c 32 "$name" > "$out"; exit 18; fi
 fi
 if [ "$mode" = resume ]; then
   test "$(wc -c < "$out")" -eq 32
@@ -93,7 +66,7 @@ if [ "$mode" = resume ]; then
 else
   cp "$name" "$out"
 fi
-if [ "$SCENARIO" = corrupt ] && [ "$name" = embedding.tar.gz ]; then echo bad > "$out"; fi
+if [ "$SCENARIO" = corrupt ] && [ "$name" = embedding-test-amd64.tar.gz ]; then echo bad > "$out"; fi
 echo "done $name" >> events
 `,
   );
@@ -103,14 +76,19 @@ echo "done $name" >> events
 set -eu
 case "$*" in
   'info --format '*) echo linux/amd64 ;;
+  'compose '*' pull --policy always --quiet')
+    echo pull >> events
+    if [ "$SCENARIO" = hub ]; then exit 0; fi
+    echo 'connection timed out' >&2; exit 1 ;;
+  'compose '*' pull '*) echo "unexpected pull policy" >&2; exit 1 ;;
   'compose '*config*) echo verify >> events ;;
   'compose '*--status) echo '{"status":"web_ready"}' ;;
   'image inspect '*)
     for image do :; done
-    test -f "$image.loaded" || exit 1
-    cat "$image.id" ;;
+    image=$(basename "$image" | cut -d: -f1)
+    test -f "$image.loaded" || exit 1 ;;
   'image load '*)
-    image=$(basename "$4" .tar.gz)
+    image=$(basename "$4" | cut -d- -f1)
     mkdir importing
     echo "load $image" >> events
     touch "$image.loaded"
@@ -132,7 +110,7 @@ esac
       },
     );
     assert.ifError(result.error);
-    const success = ["resume", "noRange"].includes(scenario);
+    const success = ["resume", "noRange", "hub", "refresh"].includes(scenario);
     assert.equal(result.status, success ? 0 : 1, result.stderr);
     const events = read("events").trim().split("\n");
     if (!success) assert.doesNotMatch(read("events"), /load /);
@@ -141,25 +119,36 @@ esac
 
   const cache = "yiwen-dataagent/.download";
   const loads = names.map((name) => "load " + name);
-  for (const mode of ["resume", "noRange"]) {
-    const initial = run("interrupt");
-    assert.equal(initial.events.filter((s) => s.startsWith("done ")).length, 3);
-    assert.ok(!initial.events.includes("verify"));
-    assert.equal(readFileSync(file(cache + "/images/app.tar.gz")).length, 32);
+  const reset = () => {
+    rmSync(file("yiwen-dataagent"), { recursive: true });
+    for (const name of names) rmSync(file(name + ".loaded"), { force: true });
+    for (const archive of files)
+      rmSync(file(archive + ".started"), { force: true });
+  };
+  assert.deepEqual(run("hub", "auto").events, ["verify", "pull"]);
+  assert.deepEqual(run("hub", "auto").events, [""]);
+  reset();
+  for (const mode of ["resume", "noRange", "refresh"]) {
+    const initial = run("interrupt", "auto");
+    assert.deepEqual(initial.events.slice(0, 2), ["verify", "pull"]);
+    assert.equal(
+      initial.events.filter((s) => s.startsWith("done ")).length,
+      3,
+      initial.stderr + initial.events,
+    );
+    assert.equal(readFileSync(file(cache + "/images/" + app)).length, 32);
+    if (mode === "refresh") createMirror(root, "amd64", "eeddcc");
     const retry = run(mode, "auto");
     assert.deepEqual(retry.events, [
-      "resume app.tar.gz",
-      ...(mode === "noRange" ? ["full app.tar.gz"] : []),
-      "done app.tar.gz",
+      ...(mode === "refresh" ? [] : ["resume " + app]),
+      ...(mode === "resume" ? [] : ["full " + app]),
+      "done " + app,
       "verify",
       ...loads,
     ]);
     assert.ok(!existsSync(file(cache)));
-    rmSync(file("yiwen-dataagent"), { recursive: true });
-    for (const name of names) {
-      rmSync(file(name + ".loaded"));
-      rmSync(file(name + ".tar.gz.started"));
-    }
+    assert.deepEqual(run("hub", "auto").events, [""]);
+    reset();
   }
   // Simulate an agent cancelling just the parent shell, not its process group.
   write("events", "");
@@ -189,18 +178,17 @@ esac
   assert.equal(read("events").match(/^stopped /gm)?.length, 4, read("events"));
   assert.ok(existsSync(file(cache)));
   const corrupt = run("corrupt");
-  assert.match(corrupt.stderr, /OSS checksum mismatch: embedding/);
+  assert.match(corrupt.stderr, /mismatched OSS package: embedding/);
   assert.equal(corrupt.events.at(-1), "verify");
   assert.equal(corrupt.events.filter((s) => s.startsWith("done ")).length, 4);
-  // Even a valid archive checksum cannot bypass the last content digest check.
-  write(
-    "install.sh",
-    read("install.sh").replace(read("embedding.id"), read("pg.id")),
-  );
-  assert.match(
-    run("wrongId").stderr,
-    /Image content digest mismatch: embedding/,
-  );
+  const manifest = "manifest-latest-amd64.json";
+  write(manifest, read(manifest).replace(files[1], "../bad.tar.gz"));
+  assert.match(run("wrongPath").stderr, /Invalid OSS latest manifest/);
+  reset();
+  createMirror(root, "amd64");
+  const compose = "compose-latest-amd64.yaml";
+  write(compose, read(compose).replace("abcdef", "abcdef12"));
+  assert.match(run("mixed").stderr, /latest changed/);
   console.log(
     "PASS: parallel OSS transfers, resume, Range fallback, verification gate and ordered imports",
   );

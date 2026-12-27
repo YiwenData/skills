@@ -1,26 +1,22 @@
 {
-  "version": "v0.1.0-preview.10",
-  "channel": "preview",
+  "version": "main",
+  "channel": "latest",
   "files": {
     "compose.yaml": {
-      "url": "https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.10/deploy/compose.yaml",
-      "sha256": "6ce742d5187657f3ae297acb2c748aa9fadbab9567a1b060e1e3de8d7eb16f28"
-    },
-    "compose.yaml.sha256": {
-      "url": "https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.10/deploy/compose.yaml.sha256",
-      "sha256": "2c5de72e5e24d54a61066f605b4ea5f9522682443b0627434a5b13b7f022b292"
+      "url": "https://raw.githubusercontent.com/YiwenData/skills/main/deploy/compose.yaml",
+      "sha256": "fecd35b43ca158b101d4f881ad859025b26a3481d727c25ea756a208746c6601"
     },
     "install.sh": {
-      "url": "https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.10/deploy/install.sh",
-      "sha256": "b485e96647106fdd61593357eab6da68f49bbaedf04934c0f2751ad15ccaa860"
+      "url": "https://raw.githubusercontent.com/YiwenData/skills/main/deploy/install.sh",
+      "sha256": "64b98c3a2dc937d92ebbcec6e782210efd9597f09c7db3c195caabbe9a061f31"
     },
     "install.ps1": {
-      "url": "https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.10/deploy/install.ps1",
-      "sha256": "552ab6ae8e0fa8f2cf30a4cdf3babc7fd123dc6ca89d675e392fb869c7ed1337"
+      "url": "https://raw.githubusercontent.com/YiwenData/skills/main/deploy/install.ps1",
+      "sha256": "2b64e98de10147af8ebe947e28dd7fda4e6776622f23139aa2c009607c68af89"
     },
     "SKILL.md": {
-      "url": "https://raw.githubusercontent.com/YiwenData/skills/v0.1.0-preview.10/skills/dataagent-deploy/SKILL.md",
-      "sha256": "e3f85a2eb1cc5f8b54896c4131f2f7d1272e8a7537334538198b58ca0d6341f3"
+      "url": "https://raw.githubusercontent.com/YiwenData/skills/main/skills/dataagent-deploy/SKILL.md",
+      "sha256": "cf0e58cf492c6d1946603e70bc8274b43b94c553bdc74b2ccb22fe54e6d74ab8"
     }
   }
 }

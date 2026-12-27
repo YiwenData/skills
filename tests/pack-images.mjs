@@ -7,9 +7,9 @@ const compose = readFileSync(
   new URL("../deploy/compose.yaml", import.meta.url),
   "utf8",
 );
-const [app, pg, redis, embedding] = compose.match(
-  /[\w/.-]+@sha256:[a-f0-9]{64}/g,
-);
+const app = "yiask/dataagent3@sha256:" + "b".repeat(64);
+assert.match(compose, /yiask\/dataagent3:latest/);
+const [pg, redis, embedding] = compose.match(/[\w/.-]+@sha256:[a-f0-9]{64}/g);
 for (const arch of ["amd64", "arm64"]) {
   const pack = (service, pin, version = "3.0.0-alpha.1") =>
     archive(service, pin, version, arch);
