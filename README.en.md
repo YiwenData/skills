@@ -10,6 +10,23 @@ The application automatically enables **DataAgent Local Embedding** (BGE-small-z
 
 The Skill and installer try Docker Hub first and automatically use the matching OSS bundle on connection failures or rate limits. Raw Compose alone does not switch sources. If GitHub is blocked, transfer the official installer and run `sh install.sh --source oss`. Use `--source hub` to disable fallback. OSS requires no credentials. The installer downloads four packages in parallel, checks file sizes and image tags, then imports images one at a time. After an interrupted download, keep `.download` and rerun the same command from the same directory. If latest changes mid-download, retry after publication. Do not mix releases.
 
+## License identity
+
+Fresh installs probe the Docker Linux engine’s `/etc/machine-id` with the application verifier in an isolated container. This includes Docker Desktop on Windows and macOS. An absent or invalid ID triggers a free-only warning; activation and installation codes require a working host identity. Direct Compose requires the read-only bind. Do not create a substitute file, reset Docker Desktop or delete volumes.
+
+Existing installations are never rewritten. After checking the original engine, back up the deployment and all five volumes. If missing, append the following entry under `services.dataagent.volumes`, keeping the other mounts and tmpfs:
+
+```yaml
+- type: bind
+  source: /etc/machine-id
+  target: /run/yiwen/machine-id
+  read_only: true
+  bind:
+    create_host_path: false
+```
+
+Keep the same project and image. Run `docker compose config --quiet`, then `docker compose up -d --no-deps --pull never --force-recreate dataagent` only on success. Refresh Product License and verify the installation code.
+
 ## Agent-assisted installation
 
 On the agent workstation, not the server:

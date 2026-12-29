@@ -5,6 +5,17 @@ import { fileURLToPath } from "node:url";
 process.chdir(fileURLToPath(new URL("..", import.meta.url)));
 const read = (path) => readFileSync(path, "utf8");
 const compose = read("deploy/compose.yaml");
+const mount =
+  "      - {type: bind, source: /etc/machine-id, target: /run/yiwen/machine-id, read_only: true, bind: {create_host_path: false}}";
+assert.ok(compose.startsWith(read("src/compose.in")));
+assert.equal(compose.split(mount).length, 2);
+assert.ok(
+  compose.split("\n  dataagent:\n")[1].split("\nnetworks:")[0].includes(mount),
+);
+for (const script of ["deploy/install.ps1", "deploy/install.sh"]) {
+  assert.ok(read(script).includes(mount));
+  assert.ok(read(script).includes("license.installation"));
+}
 assert.doesNotMatch(
   compose,
   /setup-link|setup-code|setup-embedding|setup-server|setup\.html|admin\.json|initialAdmin|needs_admin/,

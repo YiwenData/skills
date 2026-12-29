@@ -253,6 +253,44 @@ if [ -n "$work" ]; then
     echo "DataAgent: GitHub or Docker Hub unavailable; switching to OSS (linux/$arch)." >&2
     use_oss
   fi
+  # Check the same verifier as the app without touching real deployment state.
+  app_image=$(sed -n 's/^x-app: &app //p' "$tmp")
+  case "$app_image" in
+    yiask/dataagent3:latest|dataagent-offline/dataagent:*) ;;
+    *) fail 'Unexpected application image in Compose.' ;;
+  esac
+  mount='      - {type: bind, source: /etc/machine-id, target: /run/yiwen/machine-id, read_only: true, bind: {create_host_path: false}}'
+  code=0
+  probe=$(printf '%s\n' '{"protocolVersion":1,"id":"probe","method":"license.installation","params":{}}' |
+    docker run --rm -i --pull=never --network=none --read-only --tmpfs /tmp \
+      --mount type=bind,src=/etc/machine-id,dst=/run/yiwen/machine-id,readonly \
+      -e YIWEN_LICENSE_DIR=/tmp/license --entrypoint /app/dist/node_modules/semanticdb-alisa/alisa-resolver "$app_image" 2>&1) || code=$?
+  case "$code:$probe" in
+    0:*LICENSE_HOST_REQUIRED*|125:*'bind source path does not exist'*machine-id*)
+      echo 'WARNING: Docker has no usable /etc/machine-id. Free edition only; installation code and activation unavailable. Ask IT to check the Docker host before licensing.' >&2
+      wanted=no ;;
+    0:*)
+      printf '%s\n' "$probe" | grep -Eq '"installationId":"YW-[0-9A-F]{32}"' ||
+        fail 'Unexpected host check result. Verify the DataAgent image and Docker engine.'
+      wanted=yes ;;
+    *) fail "Host check failed (exit $code). Check Docker, /etc/machine-id sharing and the DataAgent image." ;;
+  esac
+  # Older mirrors have the same storage and tmpfs lines but no machine-id.
+  present=no
+  if grep -Fxq "$mount" "$tmp"; then present=yes; fi
+  if [ "$wanted" != "$present" ]; then
+    updated=$(awk -v mount="$mount" -v wanted="$wanted" '
+      $0 == mount { next }
+      $0 == "    tmpfs:" && prev == "      - storage:/app/storage" {
+        if (wanted == "yes") print mount
+        found++
+      }
+      { print; prev=$0 }
+      END { if (found != 1) exit 1 }
+    ' "$tmp") || fail 'Unexpected storage layout. Download the current Compose file.'
+    printf '%s\n' "$updated" > "$tmp"
+    check_compose
+  fi
   check_project
   mv "$tmp" "$dest/compose.yaml"
   keep_downloads=no

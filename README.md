@@ -39,7 +39,7 @@ docker compose pull --policy always &&
 docker compose up -d --pull never
 ```
 
-不需要手写配置、准备 PostgreSQL 或挂载宿主机身份文件。端口冲突时，在第一次启动前为该目录创建只含 `DATAAGENT_PORT=13001` 的 `.env`，之后保留它。不要混用其他项目的环境变量。
+不需要手写配置或准备 PostgreSQL。单文件 Compose 要求 Docker 引擎提供可只读挂载的 `/etc/machine-id`。端口冲突时，在第一次启动前为该目录创建只含 `DATAAGENT_PORT=13001` 的 `.env`，之后保留它。不要混用其他项目的环境变量。
 
 ### C. 使用安装脚本
 
@@ -70,6 +70,23 @@ OSS 模式无需配置密钥。安装器每次读取对应架构的 `latest` 清
 服务就绪后打开 `http://localhost:13000/`，使用用户名 `admin`、初始密码 `admin123` 直接登录。默认密码是公开的，请在开放外部访问前点**右上角头像 → 个人设置 → 账号与安全 → 修改密码**。重启不会重置密码。
 
 登录后配置企业对话模型，接入限定范围的只读数据账号，给指定同事分配角色和资源。使用普通账号分别验证允许和禁止的查询。
+
+## 部署实例码
+
+安装脚本用应用镜像在临时容器里检查 Docker 引擎的 `/etc/machine-id`，不读取业务卷。Windows 和 macOS 也用 Docker Desktop 的 Linux 引擎，不用本地目录代替。文件缺失或标识无效时，新安装会提示只能使用免费版，不能获取实例码或激活。请先让 IT 检查原引擎，不要创建同名文件或重置 Docker。
+
+旧部署不会自动更新。若「产品授权」提示无法识别宿主机，先检查原引擎能否提供有效标识。确认可用后，备份部署文件和五个卷，只在原 `compose.yaml` 的 `services.dataagent.volumes` 列表末尾追加缺少的挂载，保留 `settings`、`storage` 和 `tmpfs`：
+
+```yaml
+- type: bind
+  source: /etc/machine-id
+  target: /run/yiwen/machine-id
+  read_only: true
+  bind:
+    create_host_path: false
+```
+
+确认项目名和本地镜像未变，运行 `docker compose config --quiet`。成功后执行 `docker compose up -d --no-deps --pull never --force-recreate dataagent`，等待启动，在「产品授权」刷新并核对实例码。不要重新安装或删卷。
 
 ## 状态与数据安全
 

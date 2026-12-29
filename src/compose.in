@@ -102,6 +102,7 @@ services:
     volumes:
       - settings:/settings
       - storage:/app/storage
+      - {type: bind, source: /etc/machine-id, target: /run/yiwen/machine-id, read_only: true, bind: {create_host_path: false}}
     tmpfs:
       - /run/yiwen:uid=1000,gid=1000,mode=0700
     configs:

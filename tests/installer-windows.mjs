@@ -82,12 +82,20 @@ case "$*" in
   'compose '*' pull --policy always --quiet')
     echo pull >> "$ROOT/events"
     case "$SCENARIO" in
-      hub) exit 0 ;;
+      hub|missing|invalid|broken) exit 0 ;;
       denied) echo 'permission denied' >&2; exit 1 ;;
       *) echo 'connection timed out' >&2; exit 1 ;;
     esac ;;
   'compose '*up*) echo up >> "$ROOT/events" ;;
   'compose '*--status) echo '{"status":"web_ready"}' ;;
+  'run --rm -i --pull=never --network=none --read-only --tmpfs /tmp --mount type=bind,src=/etc/machine-id,dst=/run/yiwen/machine-id,readonly '*)
+    grep -q license.installation
+    case "$SCENARIO" in
+      missing) echo 'bind source path does not exist: /etc/machine-id' >&2; exit 125 ;;
+      invalid) echo '{"error":{"message":"LICENSE_HOST_REQUIRED"}}' ;;
+      broken) echo 'cannot connect to Docker' >&2; exit 125 ;;
+      *) echo '{"result":{"installationId":"YW-11111111111111111111111111111111"}}' ;;
+    esac ;;
   'image inspect '*)
     image=$(basename "$5" | cut -d: -f1)
     if [ ! -f "$ROOT/$image.loaded" ]; then echo "No such image: $5" >&2; exit 1; fi
@@ -122,6 +130,9 @@ esac
     );
     assert.ifError(result.error);
     const trace = result.stdout + result.stderr + read("events");
+    assert.doesNotMatch(trace, /YW-1{32}/);
+    if (["missing", "invalid"].includes(scenario))
+      assert.match(result.stderr, /Free edition only/);
     if (error) {
       assert.notEqual(result.status, 0, trace);
       assert.match(trace, error);
@@ -136,6 +147,17 @@ esac
   assert.deepEqual(run("hub"), ["verify", "pull", "up"]);
   assert.deepEqual(run("hub"), []);
   reset();
+  for (const mode of ["missing", "invalid"]) {
+    assert.deepEqual(run(mode), ["verify", "pull", "verify", "up"]);
+    assert.doesNotMatch(read("yiwen-dataagent/compose.yaml"), /machine-id/);
+    assert.match(
+      read("yiwen-dataagent/compose.yaml"),
+      /storage:\/app\/storage/,
+    );
+    reset();
+  }
+  run("broken", /Host check failed/);
+  reset();
   assert.deepEqual(run("denied", /permission denied/), ["verify", "pull"]);
   reset();
   run("corrupt", /Incomplete archive/);
@@ -145,12 +167,20 @@ esac
   assert.ok(
     existsSync(file("yiwen-dataagent/.download/embedding-test-arm64.tar.gz")),
   );
+  // Previously published OSS bundles had storage but no host identity.
+  const old = "compose-latest-arm64.yaml";
+  write(old, read(old).replace(/^.*machine-id.*\n/m, ""));
   assert.deepEqual(run("resume"), [
     "verify",
     "fetch embedding-test-arm64.tar.gz yes",
     ...names.map((n) => "load " + n),
+    "verify",
     "up",
   ]);
+  assert.match(
+    read("yiwen-dataagent/compose.yaml"),
+    /target: \/run\/yiwen\/machine-id/,
+  );
   assert.ok(!existsSync(file("yiwen-dataagent/.download")));
   assert.deepEqual(run("hub"), []);
   reset();

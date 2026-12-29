@@ -53,6 +53,28 @@ async function ready() {
   }
   throw Error("Application or worker did not become ready");
 }
+function installationCode() {
+  const reply = run(
+    [
+      "exec",
+      "-T",
+      "-e",
+      "YIWEN_LICENSE_DIR=/app/storage/alisa/license",
+      "dataagent",
+      "/app/dist/node_modules/semanticdb-alisa/alisa-resolver",
+    ],
+    JSON.stringify({
+      protocolVersion: 1,
+      id: "smoke",
+      method: "license.installation",
+      params: {},
+    }) + "\n",
+  );
+  const { result, error } = JSON.parse(reply.stdout);
+  assert.equal(error, undefined);
+  assert.ok(/^YW-[A-F0-9]{32}$/.test(result.installationId));
+  return result.installationId;
+}
 function verifyCache() {
   const probe = readFileSync(new URL("./redis.mjs", import.meta.url), "utf8");
   const result = run(
@@ -89,6 +111,7 @@ try {
   const up = offline ? ["up", "-d", "--pull", "never"] : ["up", "-d"];
   run(up);
   await ready();
+  const initialCode = installationCode();
   assert.match(run(["port", "dataagent", "13000"]).stdout, /^127\.0\.0\.1:/);
   assert.equal(
     sql("select count(*) from pg_extension where extname='vector'"),
@@ -187,6 +210,10 @@ try {
         "/settings/db",
         "/settings/analytics",
       ),
+  );
+  assert.ok(installationCode() === initialCode, "Deployment identity changed");
+  console.log(
+    "PASS: native license host check and stable code after recreation",
   );
   exec("dataagent", "test", "-f", "/app/storage/" + marker);
   verifyCache();

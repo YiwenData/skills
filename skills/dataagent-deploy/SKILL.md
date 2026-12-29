@@ -48,6 +48,10 @@ cd yiwen-dataagent
 
 No Node.js or OSS credentials are needed. The default `--source auto` pulls `latest` from Docker Hub even if a local tag exists before creating containers. If GitHub or Docker Hub is unreachable or rate limited, it switches to the matching Linux amd64/arm64 OSS bundle. OSS image packages download in parallel with resumable transfers, then file sizes and image tags are checked before sequential Docker import. After a network interruption, wait for the installer to exit, keep `.download` and rerun the same command from the same parent directory to resume. Do not start concurrent installers. The installer handles Docker's supported image storage backends automatically and never changes the Docker daemon configuration. Do not expose backend names, local image-ID differences or daemon workarounds in the user-facing handoff; summarize this as automatic compatibility handling. If Hub is known to be blocked, use `--source oss` from the start. Use `--source hub` when mirror access is not authorized. Report the selected source.
 
+## License host check
+
+The installer checks the Linux engine’s read-only `/etc/machine-id` → `/run/yiwen/machine-id` bind with the actual verifier, also on Windows and macOS. Report any **Free edition only** warning even when Web is ready. Free use needs no activation, but do not promise a deployment code or activation until the administrator verifies Product License. On older installs check the mount with `docker compose exec -T dataagent sh -c 'grep /run/yiwen/machine-id /proc/self/mountinfo'` without printing the file contents. If absent, ask IT to check the original engine and follow the repository README repair steps with approval. Never generate a machine ID, use a volume as the host ID, reinstall, reset Docker Desktop or change the engine.
+
 ## Verification and handoff
 
 For either installer, let the download and verification complete. If interrupted, rerun from the same parent directory, keeping the partial downloads. Report the selected source without exposing storage backend details. Do not claim Windows is unsupported solely because the agent cannot run a command.

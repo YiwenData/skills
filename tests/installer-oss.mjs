@@ -78,11 +78,19 @@ case "$*" in
   'info --format '*) echo linux/amd64 ;;
   'compose '*' pull --policy always --quiet')
     echo pull >> events
-    if [ "$SCENARIO" = hub ]; then exit 0; fi
+    case "$SCENARIO" in hub|missing|invalid|broken) exit 0 ;; esac
     echo 'connection timed out' >&2; exit 1 ;;
   'compose '*' pull '*) echo "unexpected pull policy" >&2; exit 1 ;;
   'compose '*config*) echo verify >> events ;;
   'compose '*--status) echo '{"status":"web_ready"}' ;;
+  'run --rm -i --pull=never --network=none --read-only --tmpfs /tmp --mount type=bind,src=/etc/machine-id,dst=/run/yiwen/machine-id,readonly '*)
+    grep -q license.installation
+    case "$SCENARIO" in
+      missing) echo 'bind source path does not exist: /etc/machine-id' >&2; exit 125 ;;
+      invalid) echo '{"error":{"message":"LICENSE_HOST_REQUIRED"}}' ;;
+      broken) echo 'cannot connect to Docker' >&2; exit 125 ;;
+      *) echo '{"result":{"installationId":"YW-11111111111111111111111111111111"}}' ;;
+    esac ;;
   'image inspect '*)
     for image do :; done
     image=$(basename "$image" | cut -d: -f1)
@@ -110,7 +118,15 @@ esac
       },
     );
     assert.ifError(result.error);
-    const success = ["resume", "noRange", "hub", "refresh"].includes(scenario);
+    assert.doesNotMatch(result.stdout + result.stderr, /YW-1{32}/);
+    const success = [
+      "resume",
+      "noRange",
+      "hub",
+      "refresh",
+      "missing",
+      "invalid",
+    ].includes(scenario);
     assert.equal(result.status, success ? 0 : 1, result.stderr);
     const events = read("events").trim().split("\n");
     if (!success) assert.doesNotMatch(read("events"), /load /);
@@ -128,6 +144,17 @@ esac
   assert.deepEqual(run("hub", "auto").events, ["verify", "pull"]);
   assert.deepEqual(run("hub", "auto").events, [""]);
   reset();
+  for (const mode of ["missing", "invalid"]) {
+    assert.match(run(mode, "hub").stderr, /Free edition only/);
+    assert.doesNotMatch(read("yiwen-dataagent/compose.yaml"), /machine-id/);
+    assert.match(
+      read("yiwen-dataagent/compose.yaml"),
+      /storage:\/app\/storage/,
+    );
+    reset();
+  }
+  assert.match(run("broken", "hub").stderr, /Host check failed/);
+  reset();
   for (const mode of ["resume", "noRange", "refresh"]) {
     const initial = run("interrupt", "auto");
     assert.deepEqual(initial.events.slice(0, 2), ["verify", "pull"]);
@@ -137,7 +164,11 @@ esac
       initial.stderr + initial.events,
     );
     assert.equal(readFileSync(file(cache + "/images/" + app)).length, 32);
-    if (mode === "refresh") createMirror(root, "amd64", "eeddcc");
+    if (mode === "refresh") {
+      createMirror(root, "amd64", "eeddcc");
+      const old = "compose-latest-amd64.yaml";
+      write(old, read(old).replace(/^.*machine-id.*\n/m, ""));
+    }
     const retry = run(mode, "auto");
     assert.deepEqual(retry.events, [
       ...(mode === "refresh" ? [] : ["resume " + app]),
@@ -145,7 +176,12 @@ esac
       "done " + app,
       "verify",
       ...loads,
+      ...(mode === "refresh" ? ["verify"] : []),
     ]);
+    assert.match(
+      read("yiwen-dataagent/compose.yaml"),
+      /target: \/run\/yiwen\/machine-id/,
+    );
     assert.ok(!existsSync(file(cache)));
     assert.deepEqual(run("hub", "auto").events, [""]);
     reset();

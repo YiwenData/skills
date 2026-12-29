@@ -8,7 +8,10 @@ export function createMirror(dir, arch, release = "abcdef") {
   const images = {};
   const composeFile = "compose-latest-" + arch + ".yaml";
   const header = "name: yiwen-quickstart\nx-app: &app ";
-  write("compose.yaml", header + "yiask/dataagent3:latest\n");
+  const volumes =
+    "    volumes:\n      - storage:/app/storage\n" +
+    "      - {type: bind, source: /etc/machine-id, target: /run/yiwen/machine-id, read_only: true, bind: {create_host_path: false}}\n    tmpfs:\n      - /run/yiwen\n";
+  write("compose.yaml", header + "yiask/dataagent3:latest\n" + volumes);
   let offline = header;
   for (const name of ["dataagent", "pgvector", "redis", "embedding"]) {
     const app = name === "dataagent";
@@ -33,7 +36,7 @@ export function createMirror(dir, arch, release = "abcdef") {
     };
     offline += (app ? "" : "    image: ") + image + "\n";
   }
-  write(composeFile, offline);
+  write(composeFile, offline + volumes);
   write(
     "manifest-latest-" + arch + ".json",
     JSON.stringify(

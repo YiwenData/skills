@@ -287,6 +287,49 @@ function Get-OssImages {
     }
 }
 
+# Ask the actual image verifier. It writes only to a disposable tmpfs, never
+# to application storage. Do not display the temporary installation code.
+function Test-LicenseHost([string]$AppImage) {
+    $ErrorActionPreference = 'Continue'
+    $PSNativeCommandUseErrorActionPreference = $false
+    $request = '{"protocolVersion":1,"id":"probe","method":"license.installation","params":{}}'
+    $probe = @('run','--rm','-i','--pull=never','--network=none','--read-only','--tmpfs','/tmp',
+        '--mount','type=bind,src=/etc/machine-id,dst=/run/yiwen/machine-id,readonly',
+        '-e','YIWEN_LICENSE_DIR=/tmp/license','--entrypoint','/app/dist/node_modules/semanticdb-alisa/alisa-resolver',$AppImage)
+    $reply = $request | & $script:docker @probe 2>&1
+    $code = $LASTEXITCODE
+    $text = $reply -join "`n"
+    if ($code -eq 125 -and $text -match 'bind source path does not exist.*machine-id') { return $false }
+    if (!$code -and $text -match 'LICENSE_HOST_REQUIRED') { return $false }
+    if ($code -or $text -cnotmatch '"installationId":"YW-[0-9A-F]{32}"') {
+        throw "Host check failed (exit $code). Check Docker Desktop Linux containers, /etc/machine-id sharing and the DataAgent image. No license data was changed."
+    }
+    return $true
+}
+
+function Set-LicenseMount {
+    $content = [IO.File]::ReadAllText($tmp)
+    $image = [regex]::Match($content, '(?m)^x-app: &app (yiask/dataagent3:latest|dataagent-offline/dataagent:[a-zA-Z0-9._-]+)\r?$')
+    if (!$image.Success) { throw 'Unexpected application image in Compose.' }
+    # Older mirrors have the same storage and tmpfs lines but no machine-id.
+    $mount = '      - {type: bind, source: /etc/machine-id, target: /run/yiwen/machine-id, read_only: true, bind: {create_host_path: false}}'
+    $body = $content.Replace("`r`n","`n")
+    $anchor = "      - storage:/app/storage`n    tmpfs:"
+    $mounted = "      - storage:/app/storage`n$mount`n    tmpfs:"
+    if (Test-LicenseHost $image.Groups[1].Value) {
+        if ($body.Contains($mounted)) { return }
+        if (!$body.Contains($anchor)) { throw 'Unexpected storage layout. Download the current Compose file.' }
+        $body = $body.Replace($anchor, $mounted)
+    } else {
+        Write-ProgressLine 'WARNING: Docker Desktop has no usable /etc/machine-id. Free edition only; installation code and activation unavailable. Ask IT to check the Docker Linux engine before licensing.'
+        if ($body.Contains($anchor)) { return }
+        if (!$body.Contains($mounted)) { throw 'Unexpected machine-id mount. Check the Compose template.' }
+        $body = $body.Replace($mounted, $anchor)
+    }
+    [IO.File]::WriteAllText($tmp, $body, (New-Object Text.UTF8Encoding($false)))
+    $null = Invoke-Docker ($compose + @('-f',$tmp,'config','--quiet'))
+}
+
 function Install-DataAgent {
     if ($env:OS -ne 'Windows_NT') { throw 'Use install.sh outside Windows.' }
     foreach ($key in 'DOCKER_HOST','DOCKER_DEFAULT_PLATFORM','COMPOSE_FILE','COMPOSE_PROJECT_NAME','COMPOSE_ENV_FILES','DATAAGENT_ORIGIN','DATAAGENT_PORT') {
@@ -332,6 +375,7 @@ function Install-DataAgent {
             try {
                 $resume = $Source -eq 'auto' -and (Get-ChildItem -LiteralPath $work -Filter '*.tar.gz')
                 if ($Source -eq 'oss' -or $resume -or !(Get-HubImages)) { Get-OssImages }
+                Set-LicenseMount
                 Assert-NewProject
                 [IO.File]::Move($tmp,$file)
             } finally { $lock.Dispose() }
