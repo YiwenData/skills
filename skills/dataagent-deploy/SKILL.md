@@ -1,22 +1,80 @@
 ---
 name: dataagent-deploy
-description: Install DataAgent on a fresh Windows, macOS or Linux host with Docker Hub and automatic OSS fallback, guide first login, or verify an existing quickstart. 用于部署亿问、首次初始化、检查部署状态。Not for upgrading, replacing a live database, or configuring company permissions without approval.
+description: Install DataAgent on a fresh Windows, macOS or Linux host with Docker Hub, OSS fallback or an air-gapped bundle, guide first login, or verify an existing quickstart. 用于部署亿问、离线安装、内网隔离部署、首次初始化、检查部署状态。Not for upgrading, replacing a live database, or configuring company permissions without approval.
 ---
 
 # DataAgent · single-server quickstart
 
 Use the user's language. The target is an independent service for IT to hand to business users. Installing this Skill does **not** install DataAgent.
 
-**Windows host (including Git Bash, WorkBuddy or a Windows terminal): use the native PowerShell path below.** Linux containers do not require a Linux host. Do not require Git Bash, an administrator shell, a working `wsl.exe` command, or Docker already on PATH. Never run the shell installer on Windows.
+**Choose the network path first.** For offline packages or a disconnected target, follow **Air-gapped installation / 完全离线部署** instead of the online installers and online prerequisite setup. Do not test external connectivity from an isolated host.
+
+**Windows Server:** Do not install Docker Desktop on Server. Ask IT for a Linux container host, preferably a Linux VM. Running a VM inside a Windows Server VM requires nested virtualization support and approval from the underlying platform. A physical Windows Server alone is not sufficient.
+
+**Windows client (including Git Bash, WorkBuddy or a Windows terminal): use native PowerShell for the selected network path.** Linux containers do not require a Linux host. Do not require Git Bash, an administrator shell, a working `wsl.exe` command, or Docker already on PATH. Never run the shell installer on Windows.
 
 ## Before writing anything
 
 - Confirm the authorized machine, Docker context and directory, and that this is a **new** instance. Inspect architecture, available disk/memory, port 13000, and any available Docker/Compose versions, containers and volumes. If Docker is not ready, defer its checks until the engine starts; the installer then checks for existing containers and volumes before creating a project. Target Linux containers on amd64/arm64. The images are substantial; check actual space rather than promising a fixed install time.
-- **Linux/macOS only**: If Docker or Compose is missing, identify the OS and install it directly using the matching [official installation guide](https://docs.docker.com/engine/install/) including the Compose plugin. Stop on conflicting runtimes. Do not run a convenience script as root, add users to privileged groups, change a firewall or expose a public port by default.
+- **Online Linux/macOS only**: If Docker or Compose is missing, identify the OS and install it directly using the matching [official installation guide](https://docs.docker.com/engine/install/) including the Compose plugin. Stop on conflicting runtimes. Do not run a convenience script as root, add users to privileged groups, change a firewall or expose a public port by default.
 - Check for the project `yiwen-quickstart` and its named volumes, including stopped installations. If found, **do not reinstall**. Locate the original deployment folder and do read-only verification there. If ownership or location is unclear, stop and ask. Never remove volumes or regenerate missing secrets.
 - For every fresh installation use `yiask/dataagent3:latest` or the corresponding OSS latest bundle. Never substitute a cached release, use a version from an old Skill, or upgrade an existing installation. IT supplies the company's chat model access and business database permissions later. No license key is needed for the three-person free edition, administrator included.
 
-## Windows fresh install (PowerShell 5.1 or later)
+## Air-gapped installation / 完全离线部署
+
+Use this path for an isolated network, a request for offline packages, or a target without internet access. **OSS is an online download source, not an offline installer.** If only Docker Hub or GitHub is blocked but OSS is reachable and approved, the normal installer with `--source oss` (PowerShell: `-Source oss`) is sufficient when Docker is ready.
+
+For a plan or download request, do not install anything. Give the operator two separate sets of commands in their language: **联网电脑下载** and **内网服务器安装**. Confirm the target architecture and both operating systems. If you cannot access the target, provide a self-contained runbook to transfer with the files; no AI, GitHub or package registry access is needed inside.
+
+### 1. Prepare on a trusted connected workstation
+
+- Use the **target Docker server**, not the download computer: `docker info --format '{{.OSType}}/{{.Architecture}}'`. Map Linux x86_64/amd64 to `amd64`, aarch64/arm64 to `arm64`. Ask IT if unknown. The workstation need not run Docker.
+- The bundle includes DataAgent, PostgreSQL with pgvector, Redis and local Embedding. It does **not** install Docker, Compose or a chat model. If needed, have IT separately stage approved offline Docker and Compose packages with their OS dependencies for the target distribution, release and CPU. Require Linux containers and Compose **2.23.1+** with inline configs. For chat, arrange a model endpoint reachable from the isolated network.
+- Use this public Aliyun OSS base (no credentials). Replace `<arch>` with the confirmed architecture. Give the user the six exact URLs and total archive bytes from the manifest when available; never guess filenames, versions or sizes.
+
+```text
+https://cri-ibdb5pbv650vc2yk-registry.oss-cn-shanghai.aliyuncs.com/docker/dataagent
+```
+
+1. Fetch `<base>/manifest-latest-<arch>.json` once over HTTPS into a fresh directory. Require `platform` = `linux/<arch>`, `composeFile` = `compose-latest-<arch>.yaml`, and exactly four `images` entries: `dataagent`, `postgres`, `redis`, `embedding`. Record `buildVersion`.
+2. Download `<base>/<composeFile>` and `<base>/<file>` for each image. Accept only `<component>-<tag>-<arch>.tar.gz` and `dataagent-offline/<component>:<tag>-<arch>-<hex>` with alphanumeric, dot, underscore or hyphen tags. The `postgres` component is named `pgvector` in filenames and tags; the DataAgent archive uses `latest` for its file tag. Reject paths or alternate URLs. Keep the original names. **Do not use the GitHub Compose file**: its registry references differ from the offline tags.
+3. Verify the original Compose bytes against `composeSha256` and each archive against its `bytes` and `sha256`. Check the four offline image references against the manifest's `image` fields. If publication changed mid-download, stop and fetch a consistent set from a new manifest. Never mix builds.
+4. Transfer the six files (manifest, Compose, four archives) via the approved channel. Supply the manifest's SHA-256 separately through a trusted channel for the receiving operator. Do not transfer credentials, host identifiers or data volumes.
+
+### 2. Install on the isolated target
+
+Do **not** run either online installer, use `--source oss`, pull images or attempt online dependency installation here. Use native PowerShell on Windows clients. Stop on any failed check, including nonzero native command exits.
+
+1. Confirm the manifest digest, repeat all file checks after transfer and verify the target Docker platform. Repeat the fresh-install checks above, including `docker ps -a --filter label=com.docker.compose.project=yiwen-quickstart` and `docker volume ls --filter name=^yiwen-quickstart_`. Stop if either lists resources. Use an empty deployment directory, a clean shell without Compose overrides and no `.env`.
+2. Copy the verified OSS YAML to the deployment directory as `compose.yaml`. Preserve the original. Check `docker compose config --quiet` and compare the distinct `docker compose config --images` results with the four manifest tags before importing. For each verified archive, run `docker image load -i "<file>"` sequentially, then `docker image inspect "<image>"` to confirm the expected tag and Linux architecture. Do not compare local image IDs across storage backends.
+3. Reproduce the installer's **License host check** below using the imported DataAgent tag, not the registry. Include the probe in the runbook before transfer. As in [install.sh](scripts/install.sh) and [install.ps1](scripts/install.ps1), send this single JSON line to the command's standard input and capture the response privately:
+
+   ```text
+   {"protocolVersion":1,"id":"probe","method":"license.installation","params":{}}
+   ```
+
+   ```sh
+   docker run --rm -i --pull=never --network=none --read-only --tmpfs /tmp --mount type=bind,src=/etc/machine-id,dst=/run/yiwen/machine-id,readonly -e YIWEN_LICENSE_DIR=/tmp/license --entrypoint /app/dist/node_modules/semanticdb-alisa/alisa-resolver "<images.dataagent.image>"
+   ```
+
+   On exit 0 with an `installationId` matching `^YW-[0-9A-F]{32}$`, ensure this entry appears exactly once under `services.dataagent.volumes` in the working copy only (older OSS files may lack it):
+
+   ```yaml
+   - {type: bind, source: /etc/machine-id, target: /run/yiwen/machine-id, read_only: true, bind: {create_host_path: false}}
+   ```
+
+   Only a missing machine-id bind source (exit 125) or the verifier's `LICENSE_HOST_REQUIRED` (exit 0) permits omitting that mount with a **Free edition only** warning. Stop on other errors or if activation is required but unavailable. Never print the probe response.
+4. Recheck the project and volumes immediately before startup. From the deployment directory run each command only if the preceding check passed:
+
+   ```sh
+   docker compose config --quiet
+   docker compose up -d --pull never --no-build
+   docker compose ps -a
+   ```
+
+If an image is missing, resolve the archive/tag mismatch from the verified bundle; never fall back to an online pull. Continue directly to **Verification and handoff**, report the offline build and platform, and test the internal chat endpoint separately. Do not run the online installation steps below.
+
+## Online Windows fresh install (PowerShell 5.1 or later)
 
 Use [install.ps1](scripts/install.ps1) from this Skill or download it as shown. Start in a writable parent folder. Run in native Windows PowerShell even if your default terminal is Git Bash. Use a fresh script path and the official HTTPS origin. Do not weaken execution policy, bypass blocked commands or run a second installer.
 
@@ -33,7 +91,7 @@ Set-Location .\yiwen-dataagent
 - The installer discovers or starts Docker Desktop and, if missing, downloads and validates the [official Windows installer](https://docs.docker.com/desktop/setup/install/windows-install/). It prefers an available per-user backend, can use Hyper-V when supported, and waits for Docker. Do not separately install a runtime or change an existing backend. If Windows or Docker asks for approval, agreement, or a restart, tell the user just the required step; never auto-accept or reboot. After restart rerun the installer from the same parent folder. If blocked by policy, refer to IT.
 - Continue directly to **Verification and handoff** below. Use `curl.exe` rather than the PowerShell alias for HTTP checks. Do not run the Linux/macOS steps.
 
-## Linux / macOS fresh install
+## Online Linux / macOS fresh install
 
 Use the release installer, **not** a bare `docker compose up`. For an authorized installation, start in a writable parent directory with a clean shell. Prefer the [bundled installer](scripts/install.sh) next to this Skill; copy it to the target as `install.sh`. If you only have the raw Skill, download it using the first command below. If GitHub is blocked, transfer the file from a trusted workstation. Use only the official HTTPS origin or the bundled copy.
 
@@ -54,7 +112,7 @@ The installer checks the Linux engine’s read-only `/etc/machine-id` → `/run/
 
 ## Verification and handoff
 
-For either installer, let the download and verification complete. If interrupted, rerun from the same parent directory, keeping the partial downloads. Report the selected source without exposing storage backend details. Do not claim Windows is unsupported solely because the agent cannot run a command.
+For online installs only, let the download and verification complete. If interrupted, rerun from the same parent directory, keeping the partial downloads. Report the selected source without exposing storage backend details. Do not claim Windows is unsupported solely because the agent cannot run a command.
 
 Stop on TLS, image, disk, permission or startup errors. If OSS is being updated, retry the same installer when publication is complete. Never mix releases or switch to an older tag. An existing installation is status-only. Do not retry a startup failure as a new install.
 
